@@ -12,6 +12,7 @@ export class CosmicBackdrop {
   private readonly nebulaPlanes: Mesh[] = []
   private readonly isMobile: boolean
   private currentThemeIdx = -1
+  private lastArenaScale = -1
 
   constructor(scene: Scene, isMobile = false) {
     this.scene = scene
@@ -146,17 +147,20 @@ export class CosmicBackdrop {
   }
 
   setQuality(quality: GraphicsQuality): void {
-    const visibleCount = quality === "low" ? 1 : quality === "medium" ? 2 : 3
+    const visibleCount = quality === "low" ? 0 : quality === "medium" ? 1 : 3
     for (let i = 0; i < this.nebulaPlanes.length; i++) {
       this.nebulaPlanes[i].visible = i < visibleCount
     }
   }
 
   update(elapsed: number, arenaScale: number): void {
-    this.ringRoot.scale = [arenaScale, 1, arenaScale]
-    this.nebulaRoot.scale = [arenaScale, 1, arenaScale]
-    if (this.nebulaPlanes[0]) this.nebulaPlanes[0].eulerAngles = [0, elapsed * 1.4, 0]
-    if (this.nebulaPlanes[1]) this.nebulaPlanes[1].eulerAngles = [0, -elapsed * 1.1, 0]
-    if (this.nebulaPlanes[2]) this.nebulaPlanes[2].eulerAngles = [0, elapsed * 0.6, 0]
+    if (Math.abs(arenaScale - this.lastArenaScale) > 1e-4) {
+      this.lastArenaScale = arenaScale
+      this.ringRoot.scale = [arenaScale, 1, arenaScale]
+      this.nebulaRoot.scale = [arenaScale, 1, arenaScale]
+    }
+    if (this.nebulaPlanes[0]?.visible) this.nebulaPlanes[0].eulerAngles = [0, elapsed * 1.4, 0]
+    if (this.nebulaPlanes[1]?.visible) this.nebulaPlanes[1].eulerAngles = [0, -elapsed * 1.1, 0]
+    if (this.nebulaPlanes[2]?.visible) this.nebulaPlanes[2].eulerAngles = [0, elapsed * 0.6, 0]
   }
 }

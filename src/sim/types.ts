@@ -74,7 +74,9 @@ export interface StarBody {
   ringB: Node
   core: Mesh
   light: Light
+  wind: Particles
   flare: number
+  lastLightIntensity: number
 }
 
 export interface CrystalBody {

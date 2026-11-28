@@ -198,7 +198,20 @@ export class EntityFactory {
     light.position = [0, 1.2, 0]
     root.add(light)
 
-    return { x, z, mass, radius, root, ringA, ringB, core, light, flare: 0 }
+    return {
+      x,
+      z,
+      mass,
+      radius,
+      root,
+      ringA,
+      ringB,
+      core,
+      light,
+      wind,
+      flare: 0,
+      lastLightIntensity: 58000,
+    }
   }
 
   createCrystal(

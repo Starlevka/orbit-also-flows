@@ -579,10 +579,24 @@ export class OrbitalSimulation {
     return isMobile ? "medium" : "high"
   }
 
+  private applyStarQuality(q: GraphicsQuality): void {
+    const useStarLight = q !== "low"
+    const windRate = q === "low" ? 0 : q === "medium" ? (this.isMobile ? 2 : 5) : this.isMobile ? 4 : 8
+    for (const s of this.stars) {
+      s.wind.rate = windRate
+      const targetIntensity = useStarLight ? 58000 + s.flare * 45000 : 0
+      if (s.lastLightIntensity !== targetIntensity) {
+        s.lastLightIntensity = targetIntensity
+        s.light.intensity = targetIntensity
+      }
+    }
+  }
+
   private applyGraphicsQuality(q: GraphicsQuality): void {
     this.backdrop.setQuality(q)
+    this.applyStarQuality(q)
     if (q === "low") {
-      this.scene.setRenderOptions(0.85, this.isMobile ? { min: 0.62 } : false)
+      this.scene.setRenderOptions(this.isMobile ? 0.72 : 0.85, this.isMobile ? { min: 0.56 } : false)
       this.scene.setAntialias(false)
       this.scene.setDepthEffects(false)
       this.scene.postProcessing.apply({
@@ -909,6 +923,7 @@ export class OrbitalSimulation {
     for (const s of level.stars) {
       this.stars.push(this.factory.createStar(this.worldRoot, s.x, s.z, s.mass, s.radius, s.color))
     }
+    this.applyStarQuality(this.graphicsQuality)
     for (const c of level.crystals) {
       this.crystals.push(
         this.factory.createCrystal(
@@ -987,6 +1002,7 @@ export class OrbitalSimulation {
     for (const s of preset.stars) {
       this.stars.push(this.factory.createStar(this.worldRoot, s.x, s.z, s.mass, s.radius, s.color))
     }
+    this.applyStarQuality(this.graphicsQuality)
     for (const c of preset.crystals) {
       this.crystals.push(
         this.factory.createCrystal(
@@ -1351,7 +1367,13 @@ export class OrbitalSimulation {
       this.previewDots[i].visible = false
       this.previewDots[i].material = this.previewMatsCyan[i]
     }
-    for (const c of this.crystals) c.previewTarget = false
+    for (const c of this.crystals) {
+      if (c.previewTarget) {
+        c.previewTarget = false
+        c.mesh.scale = c.lit ? 1.08 : 0.94
+        c.halo.scale = c.lit ? 1.15 : 0.95
+      }
+    }
   }
 
   // Frame step
@@ -1378,18 +1400,34 @@ export class OrbitalSimulation {
     if (!this.userInteracted) this.targetYaw += dt * 0.042
     this.updateCameraTransform(Math.min(1, dt * 8))
 
+    const useStarLights = this.graphicsQuality !== "low"
     for (const s of this.stars) {
       s.ringA.eulerAngles = [24 + Math.sin(this.elapsed * 0.7) * 6, this.elapsed * 22, 12]
       s.ringB.eulerAngles = [-34, -this.elapsed * 16 + 40, -18 + Math.cos(this.elapsed * 0.6) * 5]
-      if (s.flare > 0) s.flare = Math.max(0, s.flare - dt * 2.4)
-      s.core.scale = 1 + Math.sin(this.elapsed * 2.6) * 0.03 + s.flare * 0.16
-      s.light.intensity = 58000 + s.flare * 45000
+      if (s.flare > 0) {
+        s.flare = Math.max(0, s.flare - dt * 2.4)
+        s.core.scale = 1 + Math.sin(this.elapsed * 2.6) * 0.03 + s.flare * 0.16
+        if (useStarLights) {
+          const nextInt = 58000 + s.flare * 45000
+          if (Math.abs(nextInt - s.lastLightIntensity) > 100) {
+            s.lastLightIntensity = nextInt
+            s.light.intensity = nextInt
+          }
+        }
+      } else {
+        s.core.scale = 1 + Math.sin(this.elapsed * 2.6) * 0.03
+        if (useStarLights && s.lastLightIntensity !== 58000) {
+          s.lastLightIntensity = 58000
+          s.light.intensity = 58000
+        }
+      }
     }
 
     let anyCrystalMoved = false
     for (const c of this.crystals) {
       if (c.cooldown > 0) c.cooldown = Math.max(0, c.cooldown - simDt)
-      if (c.pulse > 0) c.pulse = Math.max(0, c.pulse - dt * 2.2)
+      const hadPulse = c.pulse > 0
+      if (hadPulse) c.pulse = Math.max(0, c.pulse - dt * 2.2)
       if (c.orbitSpeed !== 0 && simDt > 0) {
         c.orbitAngle += c.orbitSpeed * simDt
         c.x = c.orbitCx + Math.cos(c.orbitAngle) * c.orbitRadius
@@ -1401,14 +1439,17 @@ export class OrbitalSimulation {
       const spinSpeed = c.lit ? 68 : c.previewTarget ? 95 : 28
       c.mesh.eulerAngles = [0, this.elapsed * spinSpeed + c.phase * 40, 0]
       c.root.y = Math.sin(this.elapsed * 2.0 + c.phase) * 0.16
-      const targetBoost = c.previewTarget ? 0.22 + Math.sin(this.elapsed * 12) * 0.08 : 0
-      c.mesh.scale = (c.lit ? 1.08 : 0.94) + c.pulse * 0.44 + targetBoost
       c.halo.eulerAngles = [18 + Math.sin(this.elapsed * 1.4 + c.phase) * 14, -this.elapsed * 45, 0]
-      c.halo.scale = (c.lit ? 1.15 : 0.95) + c.pulse * 0.58 + targetBoost * 1.3
+      if (hadPulse || c.previewTarget) {
+        const targetBoost = c.previewTarget ? 0.22 + Math.sin(this.elapsed * 12) * 0.08 : 0
+        c.mesh.scale = (c.lit ? 1.08 : 0.94) + c.pulse * 0.44 + targetBoost
+        c.halo.scale = (c.lit ? 1.15 : 0.95) + c.pulse * 0.58 + targetBoost * 1.3
+      }
     }
 
     for (const e of this.edges) {
-      if (e.pulse > 0) e.pulse = Math.max(0, e.pulse - dt * 1.8)
+      const hadPulse = e.pulse > 0
+      if (hadPulse) e.pulse = Math.max(0, e.pulse - dt * 1.8)
       if (anyCrystalMoved) {
         const ca = this.crystals[e.a]
         const cb = this.crystals[e.b]
@@ -1422,19 +1463,23 @@ export class OrbitalSimulation {
           e.mesh.eulerAngles = [0, (Math.atan2(dx, dz) * 180) / Math.PI, 0]
         }
       }
-      const thick = e.lit ? 0.068 + e.pulse * 0.095 : 0.028
-      e.mesh.scale = [thick, thick * 0.72, e.length]
+      if (hadPulse || anyCrystalMoved) {
+        const thick = e.lit ? 0.068 + e.pulse * 0.095 : 0.028
+        e.mesh.scale = [thick, thick * 0.72, e.length]
+      }
     }
 
     for (const pt of this.portals) {
-      if (pt.pulseA > 0) pt.pulseA = Math.max(0, pt.pulseA - dt * 2.5)
-      if (pt.pulseB > 0) pt.pulseB = Math.max(0, pt.pulseB - dt * 2.5)
+      const hadA = pt.pulseA > 0
+      const hadB = pt.pulseB > 0
+      if (hadA) pt.pulseA = Math.max(0, pt.pulseA - dt * 2.5)
+      if (hadB) pt.pulseB = Math.max(0, pt.pulseB - dt * 2.5)
       pt.ringA1.eulerAngles = [14, this.elapsed * 78, 0]
       pt.ringA2.eulerAngles = [38, -this.elapsed * 115, 22]
       pt.ringB1.eulerAngles = [-14, -this.elapsed * 78, 0]
       pt.ringB2.eulerAngles = [-38, this.elapsed * 115, -22]
-      pt.rootA.scale = 1 + pt.pulseA * 0.35
-      pt.rootB.scale = 1 + pt.pulseB * 0.35
+      if (hadA) pt.rootA.scale = 1 + pt.pulseA * 0.35
+      if (hadB) pt.rootB.scale = 1 + pt.pulseB * 0.35
     }
 
     for (const w of this.wells) {
@@ -1443,10 +1488,13 @@ export class OrbitalSimulation {
     }
 
     for (const r of this.repulsors) {
-      if (r.pulse > 0) r.pulse = Math.max(0, r.pulse - dt * 2.8)
+      const hadPulse = r.pulse > 0
+      if (hadPulse) r.pulse = Math.max(0, r.pulse - dt * 2.8)
       r.ring.eulerAngles = [0, this.elapsed * 40, 0]
-      r.core.scale = 1 + r.pulse * 0.36
-      r.ring.scale = (r.radius / 0.85) * (1 + r.pulse * 0.45)
+      if (hadPulse) {
+        r.core.scale = 1 + r.pulse * 0.36
+        r.ring.scale = (r.radius / 0.85) * (1 + r.pulse * 0.45)
+      }
     }
 
     let stateChanged = false
