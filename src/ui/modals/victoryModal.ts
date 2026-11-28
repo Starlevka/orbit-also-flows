@@ -167,7 +167,7 @@ export function createVictoryModal(
       right: 20,
       alignItems: "center",
       justifyContent: "center",
-      overlayColor: "rgba(3, 6, 20, 0.5)",
+      overlayColor: "rgba(3, 6, 20, 0.34)",
     })
     .transition(MODAL_TRANSITION)
     .dismissible(false)

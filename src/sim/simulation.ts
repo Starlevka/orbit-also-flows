@@ -1003,6 +1003,7 @@ export class OrbitalSimulation {
   }
 
   launchHarmonicChord(): void {
+    this.cancelAim()
     const s = this.targetArenaScale
     const radii = [4.5 * s, 6.2 * s, 7.8 * s]
     const baseAngle = this.elapsed * 0.7
@@ -1032,10 +1033,11 @@ export class OrbitalSimulation {
   }
 
   nextScale(): void {
+    this.cancelAim()
     this.audio.nextScale()
+    this.recentNotes = []
     device.vibrate("selection")
-    const note = this.audio.playBell(4, [0, 0, 0], 0.46)
-    this.recordNote(note)
+    this.audio.playBell(4, [0, 0, 0], 0.46)
     this.emitState()
   }
 

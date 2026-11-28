@@ -131,7 +131,7 @@ export function createWelcomeModal(
       right: 20,
       alignItems: "center",
       justifyContent: "center",
-      overlayColor: "rgba(3, 6, 20, 0.42)",
+      overlayColor: "rgba(3, 6, 20, 0.28)",
     })
     .transition(MODAL_TRANSITION)
     .dismissible(false)

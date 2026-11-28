@@ -95,7 +95,7 @@ export function createHud(sim: OrbitalSimulation): HudHandle {
     gap: 2,
     pointerEvents: "all",
   })
-  glassBlur.register(modeSwitch, "hud")
+  glassBlur.register(modeSwitch, "primary")
 
   const timeLabel = mkText("1×", { color: "#eef5ff", fontSize: 12, fontWeight: "700" })
   const timeBtn = UIButton(timeLabel)
@@ -218,13 +218,27 @@ export function createHud(sim: OrbitalSimulation): HudHandle {
   glassBlur.register(statusPill, "hud")
 
   const noteTickerText = mkText("♪ Космос", { color: "#a8e6ff", fontSize: 12, fontWeight: "600" })
-  const noteTickerPill = UIBox(noteTickerText).style({
-    ...glassSurface("pill"),
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-    borderRadius: 15,
-    pointerEvents: "none",
-  })
+  const noteTickerPill = UIButton(noteTickerText)
+    .style({
+      ...glassSurface("pill"),
+      paddingHorizontal: 11,
+      paddingVertical: 6,
+      borderRadius: 15,
+      pointerEvents: "all",
+      $hovered: {
+        backgroundColor: "rgba(65, 130, 220, 0.28)",
+        duration: 140,
+        easing: "outCubic",
+      },
+      $pressed: {
+        backgroundColor: "rgba(85, 165, 255, 0.38)",
+        transform: "scale(0.95)",
+        duration: 90,
+        easing: "outCubic",
+      },
+    })
+    .named("btn-note-ticker")
+    .onClick(() => sim.nextScale())
   glassBlur.register(noteTickerPill, "hud")
 
   const infoRow = UIRow(statusPill, UISpacer(), noteTickerPill).style({
@@ -368,7 +382,7 @@ export function createHud(sim: OrbitalSimulation): HudHandle {
     marginBottom: 7,
     display: "none",
     alignSelf: "center",
-    pointerEvents: "none",
+    pointerEvents: "all",
   })
 
   const tipText = mkText(
@@ -494,7 +508,7 @@ export function createHud(sim: OrbitalSimulation): HudHandle {
     gap: 4,
     pointerEvents: "all",
   })
-  glassBlur.register(dockRow, "hud")
+  glassBlur.register(dockRow, "primary")
 
   const bottomCol = UIColumn(sandboxActionsRow, tipPill, dockRow).style({
     width: "100%",

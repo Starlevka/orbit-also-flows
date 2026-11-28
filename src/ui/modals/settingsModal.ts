@@ -461,7 +461,7 @@ export function createSettingsModal(
       right: 16,
       alignItems: "center",
       justifyContent: "center",
-      overlayColor: "rgba(2, 5, 16, 0.6)",
+      overlayColor: "rgba(2, 5, 16, 0.38)",
     })
     .transition(MODAL_TRANSITION)
     .onDismiss(() => {

@@ -34,6 +34,8 @@
     { "frames": 20 },
     { "tap": "mode-sandbox" },
     { "frames": 15 },
+    { "tap": "btn-note-ticker", "expect": { "text": "Кристалл" } },
+    { "tap": "btn-scale", "expect": { "text": "Туманность" } },
     { "tap": "btn-chord" },
     { "frames": 45 },
     { "tap": "btn-context-action" },

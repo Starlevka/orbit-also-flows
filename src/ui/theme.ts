@@ -1,28 +1,28 @@
-// Shared Liquid Glass styles, DPI text registry, icon buttons, and secret star SVG
+// Shared translucent Liquid Glass styles, DPI text registry, icon buttons, and secret star SVG
 
 import type { GraphicsQuality } from "../sim/types"
 
-export const GLASS_BG = "rgba(12, 20, 48, 0.66)"
-export const GLASS_CARD_BG = "rgba(10, 16, 40, 0.82)"
-export const GLASS_BORDER = "rgba(165, 208, 255, 0.28)"
-export const ACCENT_ACTIVE = "rgba(72, 152, 255, 0.88)"
+export const GLASS_BG = "rgba(14, 24, 56, 0.24)"
+export const GLASS_CARD_BG = "rgba(12, 20, 48, 0.36)"
+export const GLASS_BORDER = "rgba(202, 232, 255, 0.38)"
+export const ACCENT_ACTIVE = "rgba(72, 156, 255, 0.78)"
 export const GOLD_ACCENT = "#ffd977"
 export const STAR_UNEARNED = "#485574"
 export const VIOLET_SECRET = "rgba(165, 96, 255, 0.36)"
 
 export const GLASS_HUD_GRADIENT =
-  "linear-gradient(155deg, rgba(178, 220, 255, 0.17) 0%, rgba(16, 26, 62, 0.56) 44%, rgba(8, 13, 34, 0.78) 100%)"
+  "linear-gradient(155deg, rgba(220, 242, 255, 0.22) 0%, rgba(28, 48, 98, 0.14) 44%, rgba(10, 18, 44, 0.28) 100%)"
 export const GLASS_PILL_GRADIENT =
-  "linear-gradient(155deg, rgba(175, 218, 255, 0.14) 0%, rgba(14, 22, 52, 0.48) 50%, rgba(8, 12, 32, 0.68) 100%)"
+  "linear-gradient(155deg, rgba(215, 238, 255, 0.18) 0%, rgba(22, 40, 86, 0.12) 50%, rgba(8, 16, 40, 0.22) 100%)"
 export const GLASS_CARD_GRADIENT =
-  "linear-gradient(160deg, rgba(182, 222, 255, 0.14) 0%, rgba(12, 20, 48, 0.82) 38%, rgba(7, 11, 28, 0.92) 100%)"
+  "linear-gradient(158deg, rgba(220, 242, 255, 0.20) 0%, rgba(18, 32, 74, 0.24) 38%, rgba(8, 14, 36, 0.42) 100%)"
 export const GLASS_GOLD_GRADIENT =
-  "linear-gradient(160deg, rgba(255, 222, 138, 0.16) 0%, rgba(14, 18, 44, 0.84) 38%, rgba(8, 11, 28, 0.94) 100%)"
+  "linear-gradient(158deg, rgba(255, 234, 170, 0.22) 0%, rgba(24, 28, 64, 0.26) 40%, rgba(10, 14, 36, 0.44) 100%)"
 
 export const GLASS_HUD_SHADOW =
-  "inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 8px 24px rgba(2, 6, 22, 0.44)"
+  "inset 0 1px 0 rgba(255, 255, 255, 0.36), inset 0 -1px 0 rgba(135, 192, 255, 0.14), 0 8px 24px rgba(0, 4, 18, 0.36)"
 export const GLASS_CARD_SHADOW =
-  "inset 0 1px 0 rgba(255, 255, 255, 0.26), 0 20px 52px rgba(0, 0, 0, 0.64)"
+  "inset 0 1px 0 rgba(255, 255, 255, 0.40), inset 0 -1px 0 rgba(125, 182, 255, 0.16), 0 20px 54px rgba(0, 0, 0, 0.54)"
 
 export const MODAL_TRANSITION = {
   opacity: 0,
@@ -56,7 +56,7 @@ export function glassSurface(variant: GlassVariant) {
       backgroundColor: GLASS_CARD_BG,
       backgroundGradient: GLASS_CARD_GRADIENT,
       borderWidth: 1,
-      borderColor: "rgba(182, 220, 255, 0.34)",
+      borderColor: "rgba(208, 235, 255, 0.42)",
       boxShadow: GLASS_CARD_SHADOW,
     }
   }
@@ -64,22 +64,23 @@ export function glassSurface(variant: GlassVariant) {
     return {
       glass: "regular" as const,
       colorScheme: "dark" as const,
-      backgroundColor: "rgba(12, 16, 38, 0.86)",
+      backgroundColor: "rgba(18, 20, 46, 0.38)",
       backgroundGradient: GLASS_GOLD_GRADIENT,
       borderWidth: 1,
-      borderColor: "rgba(255, 224, 140, 0.48)",
-      boxShadow: "inset 0 1px 0 rgba(255, 238, 185, 0.3), 0 20px 52px rgba(0, 0, 0, 0.66)",
+      borderColor: "rgba(255, 228, 150, 0.52)",
+      boxShadow:
+        "inset 0 1px 0 rgba(255, 244, 204, 0.42), inset 0 -1px 0 rgba(255, 215, 115, 0.16), 0 18px 48px rgba(0, 0, 0, 0.54)",
     }
   }
   if (variant === "pill") {
     return {
       glass: "clear" as const,
       colorScheme: "dark" as const,
-      backgroundColor: "rgba(11, 18, 42, 0.58)",
+      backgroundColor: "rgba(12, 22, 52, 0.18)",
       backgroundGradient: GLASS_PILL_GRADIENT,
       borderWidth: 1,
-      borderColor: "rgba(175, 215, 255, 0.28)",
-      boxShadow: "inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 6px 18px rgba(2, 6, 20, 0.36)",
+      borderColor: "rgba(196, 228, 255, 0.34)",
+      boxShadow: "inset 0 1px 0 rgba(255, 255, 255, 0.32), 0 6px 18px rgba(0, 4, 18, 0.28)",
     }
   }
   return {
@@ -88,12 +89,12 @@ export function glassSurface(variant: GlassVariant) {
     backgroundColor: GLASS_BG,
     backgroundGradient: GLASS_HUD_GRADIENT,
     borderWidth: 1,
-    borderColor: "rgba(182, 220, 255, 0.34)",
+    borderColor: GLASS_BORDER,
     boxShadow: GLASS_HUD_SHADOW,
   }
 }
 
-export type GlassBlurGroup = "hud" | "card"
+export type GlassBlurGroup = "primary" | "hud" | "card"
 
 export interface GlassBlurRegistry {
   register: (node: { style: (s: { backdropBlur?: number }) => unknown }, group: GlassBlurGroup) => void
@@ -111,10 +112,13 @@ export function createGlassBlurRegistry(): GlassBlurRegistry {
   }
 
   const applyQuality: GlassBlurRegistry["applyQuality"] = (quality) => {
+    const primaryBlur = quality === "high" ? 20 : quality === "medium" ? 10 : 0
     const hudBlur = quality === "high" ? 18 : 0
-    const cardBlur = quality === "high" ? 22 : quality === "medium" ? 12 : 0
+    const cardBlur = quality === "high" ? 26 : quality === "medium" ? 18 : 0
     for (const item of entries) {
-      item.node.style({ backdropBlur: item.group === "card" ? cardBlur : hudBlur })
+      const blur =
+        item.group === "card" ? cardBlur : item.group === "primary" ? primaryBlur : hudBlur
+      item.node.style({ backdropBlur: blur })
     }
   }
 
@@ -187,20 +191,20 @@ export function makeIconBtn(name: string, iconSrc: SvgSource, onPress: () => voi
       justifyContent: "center",
       pointerEvents: "all",
       $hovered: {
-        backgroundColor: "rgba(38, 66, 128, 0.72)",
-        borderColor: "rgba(195, 228, 255, 0.45)",
+        backgroundColor: "rgba(65, 115, 200, 0.34)",
+        borderColor: "rgba(220, 240, 255, 0.56)",
         duration: 150,
         easing: "outCubic",
       },
       $pressed: {
-        backgroundColor: "rgba(90, 155, 255, 0.48)",
+        backgroundColor: "rgba(95, 165, 255, 0.44)",
         transform: "scale(0.91)",
         duration: 90,
         easing: "outCubic",
       },
       $active: {
         backgroundColor: ACCENT_ACTIVE,
-        borderColor: "rgba(195, 232, 255, 0.78)",
+        borderColor: "rgba(210, 238, 255, 0.82)",
         duration: 200,
         easing: "outCubic",
       },
