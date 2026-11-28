@@ -16,6 +16,7 @@ export interface AppSnapshot {
   seenTips: string[]
   welcomed: boolean
   volume?: number
+  musicVolume?: number
   lang?: Lang
   graphicsQuality?: SavedGraphicsQuality
 }
@@ -33,6 +34,7 @@ const LEGACY_KEYS = {
   tipsV1: "orbit_flows_tips_v1",
   welcomedV1: "orbit_flows_welcomed_v1",
   volumeV1: "orbit_flows_vol_v1",
+  musicVolV1: "orbit_flows_music_vol_v1",
   langV1: "orbit_flows_lang_v1",
   gfxV1: "orbit_flows_gfx_v1",
 } as const
@@ -103,6 +105,9 @@ function sanitizeSnapshot(raw: unknown): AppSnapshot | null {
   if (typeof obj.volume === "number" && Number.isFinite(obj.volume)) {
     snap.volume = Math.max(0, Math.min(1, obj.volume))
   }
+  if (typeof obj.musicVolume === "number" && Number.isFinite(obj.musicVolume)) {
+    snap.musicVolume = Math.max(0, Math.min(1, obj.musicVolume))
+  }
   if (obj.lang === "ru" || obj.lang === "en") {
     snap.lang = obj.lang
   }
@@ -147,6 +152,7 @@ export function mergeSnapshots(primary: AppSnapshot, secondary: AppSnapshot): Ap
       secondary.welcomed ||
       Object.keys(starsByLevel).length > 0,
     volume: primary.volume ?? secondary.volume,
+    musicVolume: primary.musicVolume ?? secondary.musicVolume,
     lang: primary.lang ?? secondary.lang,
     graphicsQuality: primary.graphicsQuality ?? secondary.graphicsQuality,
   }
@@ -212,6 +218,12 @@ function readLegacyLocalSnapshot(): AppSnapshot {
     if (rawVol !== null) {
       const v = Number(rawVol)
       if (Number.isFinite(v)) snap.volume = Math.max(0, Math.min(1, v))
+    }
+
+    const rawMusicVol = localStorage.getItem(LEGACY_KEYS.musicVolV1)
+    if (rawMusicVol !== null) {
+      const mv = Number(rawMusicVol)
+      if (Number.isFinite(mv)) snap.musicVolume = Math.max(0, Math.min(1, mv))
     }
 
     const rawLang = localStorage.getItem(LEGACY_KEYS.langV1)

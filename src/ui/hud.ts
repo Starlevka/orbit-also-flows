@@ -647,6 +647,7 @@ export function createHud(sim: OrbitalSimulation): HudHandle {
   let lastGfx = ""
   let lastGyro: boolean | null = null
   let lastVolume = -1
+  let lastMusicVolume = -1
   let lastWells = -1
   let lastReps = -1
   let lastAchCount = -1
@@ -688,12 +689,14 @@ export function createHud(sim: OrbitalSimulation): HudHandle {
     if (
       langChanged ||
       lastVolume !== s.volume ||
+      lastMusicVolume !== s.musicVolume ||
       lastSpeed !== s.speedMode ||
       lastGfx !== s.graphicsQuality ||
       lastAchCount !== s.unlockedAchievements.length ||
       settingsModal.widget.isShown
     ) {
       lastVolume = s.volume
+      lastMusicVolume = s.musicVolume
       lastGfx = s.graphicsQuality
       lastAchCount = s.unlockedAchievements.length
       settingsModal.syncState(s, str)

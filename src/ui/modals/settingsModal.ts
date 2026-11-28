@@ -30,92 +30,134 @@ export function createSettingsModal(
     marginBottom: 10,
   })
 
-  const soundRowLabel = mkText("Звук", { color: "#d8e6ff", fontSize: 14, fontWeight: "600" })
-  const soundValueLbl = mkText("85%", {
-    color: "#9ce2ff",
-    fontSize: 13,
-    fontWeight: "700",
-  })
+  const makeSlider = (
+    name: string,
+    accentColor: string,
+    valueColor: string,
+    onChange: (val: number, final: boolean) => void,
+  ) => {
+    const rowLabel = mkText("", { color: "#d8e6ff", fontSize: 13, fontWeight: "600" })
+    const valueLbl = mkText("85%", {
+      color: valueColor,
+      fontSize: 13,
+      fontWeight: "700",
+    })
+    const fill = UIBox().style({
+      position: "absolute",
+      left: 0,
+      top: 0,
+      bottom: 0,
+      width: "85%",
+      borderRadius: 4,
+      backgroundColor: accentColor,
+      pointerEvents: "none",
+    })
+    const thumb = UIBox().style({
+      position: "absolute",
+      top: -6,
+      left: "85%",
+      marginLeft: -9,
+      width: 18,
+      height: 18,
+      borderRadius: 9,
+      backgroundColor: "#ffffff",
+      borderWidth: 2,
+      borderColor: accentColor,
+      boxShadow: "0 2px 10px rgba(0, 0, 0, 0.5)",
+      pointerEvents: "none",
+      $dragging: {
+        transform: "scale(1.18)",
+        duration: 120,
+        easing: "outCubic",
+      },
+    })
+    const track = UIBox(fill, thumb).style({
+      width: "100%",
+      height: 6,
+      borderRadius: 3,
+      backgroundColor: "rgba(255, 255, 255, 0.14)",
+      pointerEvents: "none",
+    })
 
-  const sliderFill = UIBox().style({
-    position: "absolute",
-    left: 0,
-    top: 0,
-    bottom: 0,
-    width: "85%",
-    borderRadius: 4,
-    backgroundColor: ACCENT_ACTIVE,
-    pointerEvents: "none",
-  })
-  const sliderThumb = UIBox().style({
-    position: "absolute",
-    top: -6,
-    left: "85%",
-    marginLeft: -9,
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: "#ffffff",
-    borderWidth: 2,
-    borderColor: ACCENT_ACTIVE,
-    boxShadow: "0 2px 10px rgba(0, 0, 0, 0.5)",
-    pointerEvents: "none",
-    $dragging: {
-      transform: "scale(1.18)",
-      duration: 120,
-      easing: "outCubic",
-    },
-  })
-  const sliderTrack = UIBox(sliderFill, sliderThumb).style({
-    width: "100%",
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: "rgba(255, 255, 255, 0.14)",
-    pointerEvents: "none",
-  })
+    const applyFromClientX = (clientX: number, final = false) => {
+      const rect = hitArea.getBoundingClientRect()
+      if (!rect || rect.width <= 0) return
+      const pad = 9
+      const usable = Math.max(1, rect.width - pad * 2)
+      const raw = (clientX - rect.left - pad) / usable
+      const clamped = Math.max(0, Math.min(1, raw))
+      const snapped = clamped < 0.03 ? 0 : clamped > 0.97 ? 1 : Math.round(clamped * 20) / 20
+      onChange(snapped, final)
+    }
 
-  const applyVolumeFromClientX = (clientX: number, previewTone = false) => {
-    const rect = sliderHitArea.getBoundingClientRect()
-    if (!rect || rect.width <= 0) return
-    const pad = 9
-    const usable = Math.max(1, rect.width - pad * 2)
-    const raw = (clientX - rect.left - pad) / usable
-    const clamped = Math.max(0, Math.min(1, raw))
-    const snapped = clamped < 0.03 ? 0 : clamped > 0.97 ? 1 : Math.round(clamped * 20) / 20
-    sim.setVolume(snapped, previewTone)
+    const hitArea = UIButton(
+      UIBox(track).style({
+        width: "100%",
+        height: 30,
+        paddingHorizontal: 9,
+        justifyContent: "center",
+        pointerEvents: "none",
+      }),
+    )
+      .style({
+        width: "100%",
+        height: 30,
+        backgroundColor: "transparent",
+        justifyContent: "center",
+      })
+      .named(name)
+      .onTouchStart((ev) => {
+        thumb.class.dragging = true
+        applyFromClientX(ev.clientX, false)
+        ev.track({
+          claim: "pan-x",
+          onMove: (pos) => applyFromClientX(pos.clientX, false),
+          onEnd: (pos) => {
+            thumb.class.dragging = false
+            applyFromClientX(pos.clientX, true)
+          },
+          onCancel: () => {
+            thumb.class.dragging = false
+          },
+        })
+      })
+
+    const block = UIColumn(
+      UIRow(rowLabel, UISpacer(), valueLbl).style({
+        width: "100%",
+        alignItems: "center",
+        marginBottom: 2,
+      }),
+      hitArea,
+    ).style({
+      width: "100%",
+      marginBottom: 8,
+    })
+
+    const sync = (label: string, val: number) => {
+      rowLabel.text = label
+      const pct = Math.round(val * 100)
+      valueLbl.text = `${pct}%`
+      valueLbl.style({ color: pct === 0 ? "#6b7ea8" : valueColor })
+      fill.style({ width: `${pct}%` })
+      thumb.style({
+        left: `${pct}%`,
+        borderColor: pct === 0 ? "#5a6b90" : accentColor,
+      })
+    }
+
+    return { block, sync }
   }
 
-  const sliderHitArea = UIButton(
-    UIBox(sliderTrack).style({
-      width: "100%",
-      height: 32,
-      paddingHorizontal: 9,
-      justifyContent: "center",
-      pointerEvents: "none",
-    }),
+  const sfxSlider = makeSlider("settings-volume", ACCENT_ACTIVE, "#9ce2ff", (val, final) =>
+    sim.setVolume(val, final),
   )
-    .style({
-      width: "100%",
-      height: 32,
-      backgroundColor: "transparent",
-      justifyContent: "center",
-    })
-    .named("settings-volume")
-    .onTouchStart((ev) => {
-      sliderThumb.class.dragging = true
-      applyVolumeFromClientX(ev.clientX, false)
-      ev.track({
-        claim: "pan-x",
-        onMove: (pos) => applyVolumeFromClientX(pos.clientX, false),
-        onEnd: (pos) => {
-          sliderThumb.class.dragging = false
-          applyVolumeFromClientX(pos.clientX, true)
-        },
-        onCancel: () => {
-          sliderThumb.class.dragging = false
-        },
-      })
-    })
+  const musicSlider = makeSlider(
+    "settings-music-volume",
+    "rgba(170, 128, 255, 0.88)",
+    "#cdb8ff",
+    (val) => sim.setMusicVolume(val),
+  )
 
   const chipStyle = {
     flex: 1,
@@ -411,17 +453,8 @@ export function createSettingsModal(
 
   const scrollBody = UIScrollable(
     UIColumn(
-      UIColumn(
-        UIRow(soundRowLabel, UISpacer(), soundValueLbl).style({
-          width: "100%",
-          alignItems: "center",
-          marginBottom: 4,
-        }),
-        sliderHitArea,
-      ).style({
-        width: "100%",
-        marginBottom: 10,
-      }),
+      sfxSlider.block,
+      musicSlider.block,
       UIColumn(
         speedRowLabel,
         UIRow(...speedRowNodes).style({ width: "100%", gap: 5 }),
@@ -472,15 +505,8 @@ export function createSettingsModal(
 
   const syncState = (s: SimState, str: Strings) => {
     settingsHeading.text = str.settingsTitle
-    soundRowLabel.text = str.soundLabel
-    const pct = Math.round(s.volume * 100)
-    soundValueLbl.text = `${pct}%`
-    soundValueLbl.style({ color: pct === 0 ? "#6b7ea8" : "#9ce2ff" })
-    sliderFill.style({ width: `${pct}%` })
-    sliderThumb.style({
-      left: `${pct}%`,
-      borderColor: pct === 0 ? "#5a6b90" : ACCENT_ACTIVE,
-    })
+    sfxSlider.sync(str.soundLabel, s.volume)
+    musicSlider.sync(str.musicLabel, s.musicVolume)
     speedRowLabel.text = str.speedLabel
     speedLbls.slow.text = str.speedSlow
     speedLbls.normal.text = str.speedNormal

@@ -52,6 +52,7 @@ export interface Strings {
   close: string
   settingsTitle: string
   soundLabel: string
+  musicLabel: string
   soundOn: string
   soundOff: string
   speedLabel: string
@@ -126,7 +127,8 @@ const RU: Strings = {
   secretUnlockedBanner: "Открыт тайный уровень",
   close: "Закрыть",
   settingsTitle: "Настройки",
-  soundLabel: "Звук",
+  soundLabel: "Звуки",
+  musicLabel: "Музыка",
   soundOn: "Вкл",
   soundOff: "Выкл",
   speedLabel: "Скорость",
@@ -202,6 +204,7 @@ const EN: Strings = {
   close: "Close",
   settingsTitle: "Settings",
   soundLabel: "Sound",
+  musicLabel: "Music",
   soundOn: "On",
   soundOff: "Off",
   speedLabel: "Speed",

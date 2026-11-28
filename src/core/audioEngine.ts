@@ -3,8 +3,9 @@
 import { COSMIC_SCALES, scaleNoteName, scalePitch, type CosmicScale } from "./scales"
 
 const STORAGE_VOLUME = "orbit_flows_vol_v1"
+const STORAGE_MUSIC_VOLUME = "orbit_flows_music_vol_v1"
 const MAX_MEDIA_VOICES = 6
-const MEDIA_PAD_GAIN = 0.56
+const MEDIA_PAD_GAIN = 0.72
 
 const NOTE_SEMITONES = [0, 2, 3, 4, 5, 7, 9, 10, 12, 14, 15, 16, 17, 19, 21, 22] as const
 
@@ -38,6 +39,7 @@ export class AudioEngine {
   private activeMediaVoices: ActiveMediaVoice[] = []
 
   private _volume = 0.85
+  private _musicVolume = 0.75
   private _muted = false
   private _ready = false
   private _loading: Promise<void> | null = null
@@ -58,6 +60,13 @@ export class AudioEngine {
           this._muted = this._volume <= 0.005
         }
       }
+      const savedMusic = localStorage.getItem(STORAGE_MUSIC_VOLUME)
+      if (savedMusic !== null) {
+        const mv = Number(savedMusic)
+        if (Number.isFinite(mv)) {
+          this._musicVolume = Math.max(0, Math.min(1, mv))
+        }
+      }
     } catch {
       // ignore
     }
@@ -67,8 +76,16 @@ export class AudioEngine {
     return this._volume
   }
 
+  get musicVolume(): number {
+    return this._musicVolume
+  }
+
   get muted(): boolean {
     return this._muted || this._volume <= 0.005
+  }
+
+  private get musicMuted(): boolean {
+    return this._musicVolume <= 0.005
   }
 
   get scale(): CosmicScale {
@@ -83,7 +100,7 @@ export class AudioEngine {
     const next = ((index % COSMIC_SCALES.length) + COSMIC_SCALES.length) % COSMIC_SCALES.length
     const changed = next !== this.scaleIndex
     this.scaleIndex = next
-    if (changed && this._ready && !this.muted) {
+    if (changed && this._ready && !this.musicMuted) {
       if (audio.supported) {
         this.ensurePadRunning()
       } else if (this.mediaMode) {
@@ -109,6 +126,17 @@ export class AudioEngine {
     this.applyLevels()
   }
 
+  setMusicVolume(value: number): void {
+    const clamped = Math.max(0, Math.min(1, Math.round(value * 100) / 100))
+    this._musicVolume = clamped
+    try {
+      localStorage.setItem(STORAGE_MUSIC_VOLUME, String(clamped))
+    } catch {
+      // ignore
+    }
+    this.applyLevels()
+  }
+
   setMuted(muted: boolean): void {
     this._muted = muted
     if (!muted && this._volume <= 0.005) {
@@ -118,33 +146,34 @@ export class AudioEngine {
   }
 
   private applyLevels(): void {
-    const isSilent = this._muted || this._volume <= 0.005
+    const isSfxSilent = this._muted || this._volume <= 0.005
+    const isMusicSilent = this.musicMuted
 
     if (audio.supported) {
       audio.master.muted = false
       audio.master.volume = 1.0
       const sfx = audio.bus("sfx")
       const music = audio.bus("music")
-      sfx.muted = isSilent
-      music.muted = isSilent
+      sfx.muted = isSfxSilent
+      music.muted = isMusicSilent
       sfx.volume = 1.0 * this._volume
-      music.volume = 0.44 * this._volume
-      if (!isSilent) this.ensurePadRunning()
+      music.volume = 0.55 * this._musicVolume
+      if (!isMusicSilent) this.ensurePadRunning()
       return
     }
 
     if (this.mediaMode) {
       if (this.padPlayer) {
-        this.padPlayer.volume = isSilent ? 0 : MEDIA_PAD_GAIN * this._volume
-        if (isSilent && this.padPlayer.playing) {
+        this.padPlayer.volume = isMusicSilent ? 0 : MEDIA_PAD_GAIN * this._musicVolume
+        if (isMusicSilent && this.padPlayer.playing) {
           this.padPlayer.pause()
-        } else if (!isSilent && !this.padPlayer.playing) {
+        } else if (!isMusicSilent && !this.padPlayer.playing) {
           this.padPlayer.play()
         }
-      } else if (!isSilent && this._ready) {
+      } else if (!isMusicSilent && this._ready) {
         this.ensureMediaPadRunning()
       }
-      if (isSilent) {
+      if (isSfxSilent) {
         this.stopSfx(0)
       }
     }
@@ -198,7 +227,7 @@ export class AudioEngine {
           this.stopSfx(0.05)
         })
         app.addEventListener("resume", () => {
-          if (!this.muted) {
+          if (!this.musicMuted) {
             if (this.mediaMode) this.ensureMediaPadRunning()
             else this.ensurePadRunning()
           }
@@ -265,7 +294,7 @@ export class AudioEngine {
   }
 
   private ensureMediaPadRunning(): void {
-    if (!this.mediaMode || this.padUrls.length === 0 || this.muted) return
+    if (!this.mediaMode || this.padUrls.length === 0 || this.musicMuted) return
     const url = this.padUrls[this.scaleIndex] ?? this.padUrls[0]
     if (!url) return
 
@@ -283,9 +312,9 @@ export class AudioEngine {
       if (!this.padPlayer) {
         const player = new AudioPlayer(url)
         player.loop = true
-        player.volume = MEDIA_PAD_GAIN * this._volume
+        player.volume = MEDIA_PAD_GAIN * this._musicVolume
         player.addEventListener("completed", () => {
-          if (this.padPlayer === player && !this.muted) {
+          if (this.padPlayer === player && !this.musicMuted) {
             try {
               player.time = 0
               player.play()
@@ -300,7 +329,7 @@ export class AudioEngine {
         return
       }
 
-      this.padPlayer.volume = MEDIA_PAD_GAIN * this._volume
+      this.padPlayer.volume = MEDIA_PAD_GAIN * this._musicVolume
       if (!this.padPlayer.playing) {
         this.padPlayer.play()
       }
@@ -405,7 +434,7 @@ export class AudioEngine {
   }
 
   private ensurePadRunning(): void {
-    if (!this._ready || !audio.supported || this.muted) return
+    if (!this._ready || !audio.supported || this.musicMuted) return
     const padSound = this.pads[this.scaleIndex] ?? this.pads[0]
     if (!padSound) return
 

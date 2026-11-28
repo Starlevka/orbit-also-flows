@@ -149,7 +149,7 @@ export class OrbitalSimulation {
 
   private loopId = 0
   private welcomed = false
-  private touchedSettings = { lang: false, gfx: false, volume: false }
+  private touchedSettings = { lang: false, gfx: false, volume: false, musicVolume: false }
   private listeners: Array<(state: SimState) => void> = []
   private bannerListeners: Array<(title: string, subtitle: string) => void> = []
   private hydrationListeners: Array<() => void> = []
@@ -326,6 +326,7 @@ export class OrbitalSimulation {
       seenTips: Array.from(this.seenTips),
       welcomed: this.welcomed,
       volume: this.audio.volume,
+      musicVolume: this.audio.musicVolume,
       lang: this.lang,
       graphicsQuality: this.graphicsQuality,
     }
@@ -401,6 +402,12 @@ export class OrbitalSimulation {
           changed = true
         }
       }
+      if (!this.touchedSettings.musicVolume && typeof snap.musicVolume === "number") {
+        if (Math.abs(snap.musicVolume - this.audio.musicVolume) > 0.005) {
+          this.audio.setMusicVolume(snap.musicVolume)
+          changed = true
+        }
+      }
       if (
         !this.touchedSettings.gfx &&
         snap.graphicsQuality &&
@@ -419,6 +426,12 @@ export class OrbitalSimulation {
       if (snap.lang && snap.lang !== this.lang) this.lang = snap.lang
       if (typeof snap.volume === "number" && Math.abs(snap.volume - this.audio.volume) > 0.005) {
         this.audio.setVolume(snap.volume)
+      }
+      if (
+        typeof snap.musicVolume === "number" &&
+        Math.abs(snap.musicVolume - this.audio.musicVolume) > 0.005
+      ) {
+        this.audio.setMusicVolume(snap.musicVolume)
       }
       if (snap.graphicsQuality && snap.graphicsQuality !== this.graphicsQuality) {
         this.graphicsQuality = snap.graphicsQuality
@@ -692,6 +705,7 @@ export class OrbitalSimulation {
       victoryVisible: this.victoryVisible,
       campaignFinale: this.campaignFinale,
       volume: this.audio.volume,
+      musicVolume: this.audio.musicVolume,
       muted: this.audio.muted,
       gyroEnabled: this.gyroEnabled,
       gyroAvailable: device.motion.available,
@@ -1067,6 +1081,14 @@ export class OrbitalSimulation {
     if (previewTone && value > 0.02) {
       this.audio.playBell(4, [0, 0, 0], 0.36)
     }
+    this.emitState()
+  }
+
+  setMusicVolume(value: number): void {
+    this.touchedSettings.musicVolume = true
+    void this.audio.init()
+    this.audio.setMusicVolume(value)
+    this.persistAll()
     this.emitState()
   }
 
