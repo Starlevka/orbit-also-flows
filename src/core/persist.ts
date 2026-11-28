@@ -3,6 +3,7 @@
 import type { Lang } from "./i18n"
 
 export type SavedGraphicsQuality = "low" | "medium" | "high"
+export type SavedSpeedMode = "slow" | "normal" | "fast"
 
 export interface AppSnapshot {
   achievements: string[]
@@ -19,6 +20,7 @@ export interface AppSnapshot {
   musicVolume?: number
   lang?: Lang
   graphicsQuality?: SavedGraphicsQuality
+  speedMode?: SavedSpeedMode
 }
 
 const SNAPSHOT_KEY = "orbit_flows_save_v1"
@@ -118,6 +120,9 @@ function sanitizeSnapshot(raw: unknown): AppSnapshot | null {
   ) {
     snap.graphicsQuality = obj.graphicsQuality
   }
+  if (obj.speedMode === "slow" || obj.speedMode === "normal" || obj.speedMode === "fast") {
+    snap.speedMode = obj.speedMode
+  }
 
   return snap
 }
@@ -155,6 +160,7 @@ export function mergeSnapshots(primary: AppSnapshot, secondary: AppSnapshot): Ap
     musicVolume: primary.musicVolume ?? secondary.musicVolume,
     lang: primary.lang ?? secondary.lang,
     graphicsQuality: primary.graphicsQuality ?? secondary.graphicsQuality,
+    speedMode: primary.speedMode ?? secondary.speedMode,
   }
 }
 

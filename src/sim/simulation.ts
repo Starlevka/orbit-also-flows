@@ -70,6 +70,7 @@ export class OrbitalSimulation {
   private secretIndex: number | null = null
   private tool: ToolMode = "launch"
   private speedMode: SpeedMode = "normal"
+  private preferredSpeed: "slow" | "normal" | "fast" = "normal"
   private graphicsQuality: GraphicsQuality = "medium"
   private levelIndex = 0
   private currentLevel: LevelDef = LEVELS[0]
@@ -151,7 +152,13 @@ export class OrbitalSimulation {
   private persistTimer = 0
   private lastVibrateAt = 0
   private welcomed = false
-  private touchedSettings = { lang: false, gfx: false, volume: false, musicVolume: false }
+  private touchedSettings = {
+    lang: false,
+    gfx: false,
+    volume: false,
+    musicVolume: false,
+    speed: false,
+  }
   private listeners: Array<(state: SimState) => void> = []
   private bannerListeners: Array<(title: string, subtitle: string) => void> = []
   private hydrationListeners: Array<() => void> = []
@@ -332,6 +339,7 @@ export class OrbitalSimulation {
       musicVolume: this.audio.musicVolume,
       lang: this.lang,
       graphicsQuality: this.graphicsQuality,
+      speedMode: this.preferredSpeed,
     }
   }
 
@@ -444,6 +452,11 @@ export class OrbitalSimulation {
         this.applyGraphicsQuality(snap.graphicsQuality)
         changed = true
       }
+      if (!this.touchedSettings.speed && snap.speedMode && snap.speedMode !== this.preferredSpeed) {
+        this.preferredSpeed = snap.speedMode
+        if (this.speedMode !== "paused") this.speedMode = snap.speedMode
+        changed = true
+      }
     } else {
       if (snap.lang && snap.lang !== this.lang) this.lang = snap.lang
       if (typeof snap.volume === "number" && Math.abs(snap.volume - this.audio.volume) > 0.005) {
@@ -457,6 +470,10 @@ export class OrbitalSimulation {
       }
       if (snap.graphicsQuality && snap.graphicsQuality !== this.graphicsQuality) {
         this.graphicsQuality = snap.graphicsQuality
+      }
+      if (snap.speedMode) {
+        this.preferredSpeed = snap.speedMode
+        this.speedMode = snap.speedMode
       }
     }
 
@@ -796,12 +813,25 @@ export class OrbitalSimulation {
     this.emitState()
   }
 
+  private resumeActiveSpeed(): void {
+    if (this.speedMode === "paused") {
+      this.speedMode = this.preferredSpeed
+    }
+  }
+
+  private get melodyTempo(): number {
+    const active = this.speedMode === "paused" ? this.preferredSpeed : this.speedMode
+    if (active === "slow") return 0.7
+    if (active === "fast") return 1.85
+    return 1.0
+  }
+
   setMode(mode: AppMode): void {
     if (this.mode === mode) return
     this.audio.stopSfx(0.1)
     this.mode = mode
     this.tool = "launch"
-    this.speedMode = "normal"
+    this.resumeActiveSpeed()
     if (mode === "puzzle") {
       if (this.secretIndex !== null) {
         this.loadSecretLevel(this.secretIndex)
@@ -823,21 +853,24 @@ export class OrbitalSimulation {
   }
 
   setSpeedMode(mode: SpeedMode): void {
+    this.touchedSettings.speed = true
     this.speedMode = mode
+    if (mode !== "paused") {
+      this.preferredSpeed = mode
+      this.persistAll()
+    }
     device.vibrate("selection")
     this.emitState()
   }
 
   cycleQuickPauseOrSpeed(): void {
     if (this.speedMode === "normal") {
-      this.speedMode = "fast"
+      this.setSpeedMode("fast")
     } else if (this.speedMode === "fast") {
-      this.speedMode = "paused"
+      this.setSpeedMode("paused")
     } else {
-      this.speedMode = "normal"
+      this.setSpeedMode("normal")
     }
-    device.vibrate("selection")
-    this.emitState()
   }
 
   dismissTip(): void {
@@ -858,7 +891,7 @@ export class OrbitalSimulation {
     this.mode = "puzzle"
     this.endless = false
     this.secretIndex = null
-    this.speedMode = "normal"
+    this.resumeActiveSpeed()
     this.levelIndex = clamped
     const def = LEVELS[this.levelIndex]
     this.backdrop.applyTheme(themeIndexForLevel(def.number, null))
@@ -877,7 +910,7 @@ export class OrbitalSimulation {
     this.mode = "puzzle"
     this.endless = false
     this.secretIndex = secretIdx
-    this.speedMode = "normal"
+    this.resumeActiveSpeed()
     this.backdrop.applyTheme(4)
     this.applyLevelDef(def, false)
   }
@@ -892,7 +925,7 @@ export class OrbitalSimulation {
     this.endless = true
     this.secretIndex = null
     this.endlessStage = Math.max(50, stageNumber)
-    this.speedMode = "normal"
+    this.resumeActiveSpeed()
     this.backdrop.applyTheme(this.endlessStage % COSMIC_THEMES.length)
     this.applyLevelDef(generateEndlessLevel(this.endlessStage), false)
     return true
@@ -992,7 +1025,7 @@ export class OrbitalSimulation {
     this.audio.stopSfx(0.12)
     this.replayingMelody = false
     this.mode = "sandbox"
-    this.speedMode = "normal"
+    this.resumeActiveSpeed()
     this.presetIndex =
       ((index % SANDBOX_PRESETS.length) + SANDBOX_PRESETS.length) % SANDBOX_PRESETS.length
     const preset: SandboxPreset = SANDBOX_PRESETS[this.presetIndex]
@@ -1074,18 +1107,20 @@ export class OrbitalSimulation {
       this.spawnPlanet(x, z, v.vx, v.vz, this.nextColorIdx++, true)
     }
     this.launchesUsed += 3
+    const tempo = this.melodyTempo
+    const stepMs = Math.round(115 / tempo)
     const n1 = this.audio.playHarp(2, [radii[0], 0, 0], 0.52)
     this.recordNote(n1)
     setTimeout(() => {
       const n2 = this.audio.playHarp(4, [0, 0, radii[1]], 0.48)
       this.recordNote(n2)
       this.emitState()
-    }, 115)
+    }, stepMs)
     setTimeout(() => {
       const n3 = this.audio.playBell(6, [-radii[2], 0, 0], 0.5)
       this.recordNote(n3)
       this.emitState()
-    }, 230)
+    }, stepMs * 2)
     device.vibrate("medium")
     this.emitState()
   }
@@ -1176,12 +1211,15 @@ export class OrbitalSimulation {
     this.replayingMelody = true
     this.emitState()
 
-    let accumMs = 190
+    const tempo = this.melodyTempo
+    const minGap = 210 / tempo
+    const maxGap = 400 / tempo
+    let accumMs = 190 / tempo
     for (let i = 0; i < seq.length; i++) {
       const step = seq[i]
       if (i > 0) {
         const rawGap = (step.atTime - seq[i - 1].atTime) * 1000
-        accumMs += Math.max(210, Math.min(400, rawGap * 0.55))
+        accumMs += Math.max(minGap, Math.min(maxGap, (rawGap * 0.55) / tempo))
       }
       const fireAt = Math.round(accumMs)
       const tid = setTimeout(() => {
@@ -1192,7 +1230,7 @@ export class OrbitalSimulation {
         this.triggerShockwave(c.x, c.z, [4.2, 3.1, 1.2], 3.8)
         const label = this.audio.playCrystal(step.noteIdx, [c.x, 0, c.z], true)
         this.recordNote(label)
-        device.vibrate("light")
+        this.vibrateHit("light")
         this.emitState()
       }, fireAt)
       this.replayTimers.push(tid)
@@ -1202,7 +1240,7 @@ export class OrbitalSimulation {
       this.replayingMelody = false
       if (onFinished) onFinished()
       this.emitState()
-    }, Math.round(accumMs + 480))
+    }, Math.round(accumMs + 480 / tempo))
     this.replayTimers.push(endTid)
   }
 

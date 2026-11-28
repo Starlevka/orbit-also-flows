@@ -97,39 +97,6 @@ export function createHud(sim: OrbitalSimulation): HudHandle {
   })
   glassBlur.register(modeSwitch, "primary")
 
-  const timeLabel = mkText("1×", { color: "#eef5ff", fontSize: 12, fontWeight: "700" })
-  const timeBtn = UIButton(timeLabel)
-    .style({
-      ...glassSurface("hud"),
-      height: 34,
-      minWidth: 36,
-      paddingHorizontal: 8,
-      borderRadius: 17,
-      alignItems: "center",
-      justifyContent: "center",
-      pointerEvents: "all",
-      $hovered: {
-        backgroundColor: "rgba(38, 66, 128, 0.72)",
-        duration: 150,
-        easing: "outCubic",
-      },
-      $active: {
-        backgroundColor: "rgba(255, 217, 119, 0.28)",
-        borderColor: "rgba(255, 217, 119, 0.72)",
-        duration: 200,
-        easing: "outCubic",
-      },
-      $pressed: {
-        backgroundColor: "rgba(90, 150, 255, 0.48)",
-        transform: "scale(0.91)",
-        duration: 90,
-        easing: "outCubic",
-      },
-    })
-    .named("btn-time")
-    .onClick(() => sim.cycleQuickPauseOrSpeed())
-  glassBlur.register(timeBtn, "hud")
-
   const gyroCtrl = makeIconBtn("btn-gyro", assetIcon("lucide:compass", { color: "#e6f0ff" }), () => {
     void sim.toggleGyro()
   })
@@ -176,7 +143,7 @@ export function createHud(sim: OrbitalSimulation): HudHandle {
     UISpacer(),
     landStatusPill,
     UISpacer(),
-    UIRow(timeBtn, gyroCtrl.btn, resetCtrl.btn, settingsCtrl.btn).style({
+    UIRow(gyroCtrl.btn, resetCtrl.btn, settingsCtrl.btn).style({
       gap: 6,
       alignItems: "center",
       pointerEvents: "none",
@@ -584,12 +551,6 @@ export function createHud(sim: OrbitalSimulation): HudHandle {
     const modePadH = compact ? 8 : Math.round(11 * uiScale)
     modePuzzleBtn.style({ paddingHorizontal: modePadH })
     modeSandboxBtn.style({ paddingHorizontal: modePadH })
-    timeBtn.style({
-      height: topBtnSize,
-      minWidth: Math.round(36 * uiScale),
-      borderRadius: Math.round(topBtnSize / 2),
-      paddingHorizontal: compact ? 6 : 8,
-    })
     for (const ctrl of [gyroCtrl, resetCtrl, settingsCtrl]) {
       ctrl.btn.style({
         width: topBtnSize,
@@ -756,15 +717,6 @@ export function createHud(sim: OrbitalSimulation): HudHandle {
 
     if (lastSpeed !== s.speedMode) {
       lastSpeed = s.speedMode
-      timeBtn.class.active = s.speedMode === "paused" || s.speedMode === "fast"
-      timeLabel.text =
-        s.speedMode === "paused"
-          ? "❚❚"
-          : s.speedMode === "slow"
-            ? "0.7×"
-            : s.speedMode === "fast"
-              ? "2×"
-              : "1×"
     }
 
     const scaleText = localizedScaleName(s.scaleIdx, s.lang)
