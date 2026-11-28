@@ -185,9 +185,25 @@ export class OrbitalSimulation {
       skybox: COSMIC_THEMES[0].skybox,
       environmentIntensity: 14000,
       exposureCompensation: 0.75,
-      antialias: this.graphicsQuality === "high" ? 4 : this.graphicsQuality === "medium" ? 2 : false,
-      anisotropy: 4,
+      antialias: isMobile
+        ? this.graphicsQuality === "low"
+          ? false
+          : "taa"
+        : this.graphicsQuality === "high"
+          ? 4
+          : this.graphicsQuality === "medium"
+            ? 2
+            : false,
+      taa: isMobile
+        ? {
+            upscale: this.graphicsQuality === "high" ? 1.0 : 0.88,
+            feedback: 0.16,
+            sharpness: this.graphicsQuality === "high" ? 0.35 : 0.65,
+          }
+        : undefined,
+      anisotropy: isMobile ? 2 : 4,
       renderScale: this.graphicsQuality === "low" ? 0.85 : 1.0,
+      dynamicResolution: isMobile ? { min: this.graphicsQuality === "low" ? 0.62 : 0.74 } : false,
       postProcessing: {
         toneMapping: "aces",
         contrast: 1.06,
@@ -227,7 +243,7 @@ export class OrbitalSimulation {
       space: "world",
       blend: "add",
       emissive: 1.9,
-      soft: true,
+      soft: !isMobile,
       shape: { type: "box", min: [-14, -2.5, -14], max: [14, 3.0, 14] },
       startVelocity: { speed: { min: 0.05, max: 0.25 } },
       lifetime: { min: 4.0, max: 7.5 },
@@ -566,7 +582,7 @@ export class OrbitalSimulation {
   private applyGraphicsQuality(q: GraphicsQuality): void {
     this.backdrop.setQuality(q)
     if (q === "low") {
-      this.scene.setRenderOptions(0.85, false)
+      this.scene.setRenderOptions(0.85, this.isMobile ? { min: 0.62 } : false)
       this.scene.setAntialias(false)
       this.scene.setDepthEffects(false)
       this.scene.postProcessing.apply({
@@ -577,14 +593,18 @@ export class OrbitalSimulation {
       })
       this.ambientDust.rate = 0
     } else if (q === "medium") {
-      this.scene.setRenderOptions(1.0, false)
-      this.scene.setAntialias(2)
+      this.scene.setRenderOptions(1.0, this.isMobile ? { min: 0.74 } : false)
+      if (this.isMobile) {
+        this.scene.setAntialias("taa", 4, { upscale: 0.88, feedback: 0.16, sharpness: 0.65 })
+      } else {
+        this.scene.setAntialias(2)
+      }
       this.scene.setDepthEffects(false)
       this.scene.postProcessing.apply({
         contrast: 1.06,
         vibrance: 1.14,
         bloom: {
-          intensity: 0.26,
+          intensity: 0.24,
           threshold: true,
           levels: 3,
           quality: "low",
@@ -592,17 +612,21 @@ export class OrbitalSimulation {
         },
         vignette: false,
       })
-      this.ambientDust.rate = 4
+      this.ambientDust.rate = this.isMobile ? 2 : 4
     } else {
-      this.scene.setRenderOptions(1.0, false)
-      this.scene.setAntialias(4)
-      this.scene.setDepthEffects(true)
+      this.scene.setRenderOptions(1.0, this.isMobile ? { min: 0.84 } : false)
+      if (this.isMobile) {
+        this.scene.setAntialias("taa", 4, { upscale: 1.0, feedback: 0.15, sharpness: 0.35 })
+      } else {
+        this.scene.setAntialias(4)
+      }
+      this.scene.setDepthEffects(!this.isMobile)
       this.scene.postProcessing.apply({
         contrast: 1.08,
         vibrance: 1.18,
         saturation: 1.06,
         bloom: {
-          intensity: 0.36,
+          intensity: 0.34,
           threshold: true,
           levels: this.isMobile ? 4 : 6,
           quality: this.isMobile ? "low" : "medium",
@@ -615,7 +639,7 @@ export class OrbitalSimulation {
           color: "#02030a",
         },
       })
-      this.ambientDust.rate = this.isMobile ? 7 : 12
+      this.ambientDust.rate = this.isMobile ? 6 : 12
     }
   }
 

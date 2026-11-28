@@ -14,7 +14,8 @@ hud.onSceneOpened()
 
 sim.start()
 
-// Initialize audio after scene.open() so world teardown cannot free audio resources
+// Precompile shaders and initialize audio after scene.open()
 setTimeout(() => {
+  void sim.scene.warmRender()
   void audioEngine.init()
 }, 80)
