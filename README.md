@@ -1,8 +1,14 @@
-# Orbit Also Flows
+<p align="center">
+  <img src="docs/icon_256.png" alt="Orbit Also Flows" width="128" />
+</p>
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-ffd977.svg)](LICENSE)
-[![TypeScript](https://img.shields.io/badge/TypeScript-LeCodes_SDK-5bb8ff.svg)](https://le.codes)
-[![LeCodes 48](https://img.shields.io/badge/Hackathon-LeCodes_48-a560ff.svg)](https://lk.le.codes)
+<h1 align="center">Orbit Also Flows</h1>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-ffd977.svg" alt="License: MIT" /></a>
+  <a href="https://le.codes"><img src="https://img.shields.io/badge/TypeScript-LeCodes_SDK-5bb8ff.svg" alt="TypeScript LeCodes SDK" /></a>
+  <a href="https://lk.le.codes"><img src="https://img.shields.io/badge/Hackathon-LeCodes_48-a560ff.svg" alt="LeCodes 48" /></a>
+</p>
 
 3D-головоломка и музыкальная песочница про гравитационные орбиты на платформе [LeCodes](https://le.codes) (TypeScript + Filament). Проект сделан для онлайн-хакатона LeCodes 48 (Трек 2, Творчество).
 
