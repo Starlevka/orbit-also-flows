@@ -185,7 +185,9 @@ export class OrbitalSimulation {
       skybox: COSMIC_THEMES[0].skybox,
       environmentIntensity: 14000,
       exposureCompensation: 0.75,
-      antialias: this.graphicsQuality === "high" ? 4 : false,
+      antialias: this.graphicsQuality === "high" ? 4 : this.graphicsQuality === "medium" ? 2 : false,
+      anisotropy: 4,
+      renderScale: this.graphicsQuality === "low" ? 0.85 : 1.0,
       postProcessing: {
         toneMapping: "aces",
         contrast: 1.06,
@@ -293,14 +295,11 @@ export class OrbitalSimulation {
   }
 
   get maxUnlockedLevelIndex(): number {
-    let highest = -1
-    for (const k of Object.keys(this.starsByLevel)) {
-      const idx = Number(k)
-      if ((this.starsByLevel[idx] ?? 0) > 0 && idx > highest) {
-        highest = idx
-      }
+    let next = 0
+    while (next < LEVELS.length - 1 && (this.starsByLevel[next] ?? 0) > 0) {
+      next++
     }
-    return Math.min(LEVELS.length - 1, highest + 1)
+    return next
   }
 
   private get gravityField() {
@@ -554,7 +553,8 @@ export class OrbitalSimulation {
   private applyGraphicsQuality(q: GraphicsQuality): void {
     this.backdrop.setQuality(q)
     if (q === "low") {
-      this.scene.setAntialias(false, 0.72)
+      this.scene.setRenderOptions(0.85, false)
+      this.scene.setAntialias(false)
       this.scene.setDepthEffects(false)
       this.scene.postProcessing.apply({
         contrast: 1.04,
@@ -564,7 +564,8 @@ export class OrbitalSimulation {
       })
       this.ambientDust.rate = 0
     } else if (q === "medium") {
-      this.scene.setAntialias(false, 0.86)
+      this.scene.setRenderOptions(1.0, false)
+      this.scene.setAntialias(2)
       this.scene.setDepthEffects(false)
       this.scene.postProcessing.apply({
         contrast: 1.06,
@@ -580,7 +581,8 @@ export class OrbitalSimulation {
       })
       this.ambientDust.rate = 4
     } else {
-      this.scene.setAntialias(this.isMobile ? 2 : 4, 1.0)
+      this.scene.setRenderOptions(1.0, false)
+      this.scene.setAntialias(4)
       this.scene.setDepthEffects(true)
       this.scene.postProcessing.apply({
         contrast: 1.08,
@@ -1323,7 +1325,7 @@ export class OrbitalSimulation {
         : this.speedMode === "slow"
           ? 0.7
           : this.speedMode === "fast"
-            ? 1.5
+            ? 2.0
             : 1.0
     const simDt = dt * userSpeed * this.aimTimeScale
 

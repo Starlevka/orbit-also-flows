@@ -545,7 +545,7 @@ export function createHud(sim: OrbitalSimulation): HudHandle {
   glassBlur.register(achievementsModal.card, "card")
 
   const openLevelsModal = (s: SimState) => {
-    mapModal.render(s)
+    mapModal.openFor(s)
     openExclusiveModal(mapModal.widget)
   }
 
@@ -751,7 +751,7 @@ export function createHud(sim: OrbitalSimulation): HudHandle {
           : s.speedMode === "slow"
             ? "0.7×"
             : s.speedMode === "fast"
-              ? "1.5×"
+              ? "2×"
               : "1×"
     }
 
