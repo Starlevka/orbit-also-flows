@@ -3,10 +3,22 @@
 # even if they match a pattern. Built-in defaults (node_modules, _*, *.log, .artifacts)
 # always apply.
 
-# Render / preview outputs (the default `lecodes render --png` target)
+# Local git, env secrets, editor & AI assistant files
+.git/
+.gitignore
+.lecodesignore
+.env
+.env.*
+.claude/
+CLAUDE.md
+
+# Render / preview outputs & test artifacts
 screenshot.png
 shots/
 .dump-*.json
+tests/.artifacts/
+tests/.shots/
+dist/
 
 # GitHub repository docs & metadata (keep LeStore bundle lean)
 docs/
