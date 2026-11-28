@@ -185,29 +185,14 @@ export class OrbitalSimulation {
       skybox: COSMIC_THEMES[0].skybox,
       environmentIntensity: 14000,
       exposureCompensation: 0.75,
-      antialias: isMobile
-        ? this.graphicsQuality === "low"
-          ? false
-          : "taa"
-        : this.graphicsQuality === "high"
-          ? 4
-          : this.graphicsQuality === "medium"
-            ? 2
-            : false,
-      taa: isMobile
-        ? {
-            upscale: this.graphicsQuality === "high" ? 1.0 : 0.88,
-            feedback: 0.16,
-            sharpness: this.graphicsQuality === "high" ? 0.35 : 0.65,
-          }
-        : undefined,
+      antialias: !isMobile && this.graphicsQuality === "high" ? 4 : false,
       anisotropy: isMobile ? 2 : 4,
-      renderScale: this.graphicsQuality === "low" ? 0.85 : 1.0,
-      dynamicResolution: isMobile ? { min: this.graphicsQuality === "low" ? 0.62 : 0.74 } : false,
+      renderScale: this.graphicsQuality === "low" ? (isMobile ? 0.78 : 0.85) : 1.0,
+      dynamicResolution: isMobile ? { min: this.graphicsQuality === "low" ? 0.6 : 0.78 } : false,
       postProcessing: {
         toneMapping: "aces",
         contrast: 1.06,
-        vibrance: 1.14,
+        vibrance: 1.15,
       },
     })
 
@@ -596,64 +581,60 @@ export class OrbitalSimulation {
     this.backdrop.setQuality(q)
     this.applyStarQuality(q)
     if (q === "low") {
-      this.scene.setRenderOptions(this.isMobile ? 0.72 : 0.85, this.isMobile ? { min: 0.56 } : false)
+      this.scene.setRenderOptions(this.isMobile ? 0.78 : 0.85, this.isMobile ? { min: 0.6 } : false)
       this.scene.setAntialias(false)
       this.scene.setDepthEffects(false)
       this.scene.postProcessing.apply({
-        contrast: 1.04,
-        vibrance: 1.08,
+        contrast: 1.05,
+        vibrance: 1.1,
         bloom: false,
         vignette: false,
       })
       this.ambientDust.rate = 0
     } else if (q === "medium") {
-      this.scene.setRenderOptions(1.0, this.isMobile ? { min: 0.74 } : false)
-      if (this.isMobile) {
-        this.scene.setAntialias("taa", 4, { upscale: 0.88, feedback: 0.16, sharpness: 0.65 })
-      } else {
-        this.scene.setAntialias(2)
-      }
+      this.scene.setRenderOptions(1.0, this.isMobile ? { min: 0.78 } : false)
+      this.scene.setAntialias(false)
       this.scene.setDepthEffects(false)
       this.scene.postProcessing.apply({
-        contrast: 1.06,
-        vibrance: 1.14,
-        bloom: {
-          intensity: 0.24,
-          threshold: true,
-          levels: 3,
-          quality: "low",
-          lensFlare: false,
-        },
+        contrast: 1.07,
+        vibrance: 1.16,
+        bloom: this.isMobile
+          ? false
+          : {
+              intensity: 0.24,
+              threshold: true,
+              levels: 3,
+              quality: "low",
+              lensFlare: false,
+            },
         vignette: false,
       })
       this.ambientDust.rate = this.isMobile ? 2 : 4
     } else {
       this.scene.setRenderOptions(1.0, this.isMobile ? { min: 0.84 } : false)
-      if (this.isMobile) {
-        this.scene.setAntialias("taa", 4, { upscale: 1.0, feedback: 0.15, sharpness: 0.35 })
-      } else {
-        this.scene.setAntialias(4)
-      }
+      this.scene.setAntialias(this.isMobile ? false : 4)
       this.scene.setDepthEffects(!this.isMobile)
       this.scene.postProcessing.apply({
         contrast: 1.08,
         vibrance: 1.18,
         saturation: 1.06,
         bloom: {
-          intensity: 0.34,
+          intensity: this.isMobile ? 0.24 : 0.34,
           threshold: true,
-          levels: this.isMobile ? 4 : 6,
+          levels: this.isMobile ? 3 : 6,
           quality: this.isMobile ? "low" : "medium",
           lensFlare: !this.isMobile,
         },
-        vignette: {
-          midPoint: 0.42,
-          roundness: 0.52,
-          feather: 0.68,
-          color: "#02030a",
-        },
+        vignette: this.isMobile
+          ? false
+          : {
+              midPoint: 0.42,
+              roundness: 0.52,
+              feather: 0.68,
+              color: "#02030a",
+            },
       })
-      this.ambientDust.rate = this.isMobile ? 6 : 12
+      this.ambientDust.rate = this.isMobile ? 5 : 12
     }
   }
 

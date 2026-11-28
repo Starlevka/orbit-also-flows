@@ -113,9 +113,9 @@ export function createGlassBlurRegistry(): GlassBlurRegistry {
 
   const applyQuality: GlassBlurRegistry["applyQuality"] = (quality) => {
     const isMobile = device.platform === "android" || device.platform === "ios"
-    const primaryBlur = quality === "high" ? (isMobile ? 12 : 20) : isMobile ? 0 : 10
-    const hudBlur = quality === "high" ? (isMobile ? 0 : 18) : 0
-    const cardBlur = quality === "high" ? (isMobile ? 18 : 26) : quality === "medium" ? 14 : 0
+    const primaryBlur = isMobile ? 0 : quality === "high" ? 20 : quality === "medium" ? 10 : 0
+    const hudBlur = isMobile ? 0 : quality === "high" ? 18 : 0
+    const cardBlur = quality === "high" ? (isMobile ? 14 : 26) : quality === "medium" ? (isMobile ? 10 : 18) : 0
     for (const item of entries) {
       const blur =
         item.group === "card" ? cardBlur : item.group === "primary" ? primaryBlur : hudBlur
