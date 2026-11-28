@@ -1,11 +1,14 @@
 // Hybrid audio engine: game mixer (Sound/audio.play) on desktop + native AudioPlayer bank on mobile
+// Uses equal-power A/B overlapping pad decks to eliminate Android MediaPlayer loop gaps
 
 import { COSMIC_SCALES, scaleNoteName, scalePitch, type CosmicScale } from "./scales"
 
 const STORAGE_VOLUME = "orbit_flows_vol_v1"
 const STORAGE_MUSIC_VOLUME = "orbit_flows_music_vol_v1"
-const MAX_MEDIA_VOICES = 6
+const MAX_MEDIA_VOICES = 4
 const MEDIA_PAD_GAIN = 0.72
+const PAD_STEP_MS = 9300
+const PAD_CLEANUP_MS = 13200
 
 const NOTE_SEMITONES = [0, 2, 3, 4, 5, 7, 9, 10, 12, 14, 15, 16, 17, 19, 21, 22] as const
 
@@ -22,8 +25,7 @@ export class AudioEngine {
   private launch: Sound | null = null
   private victory: Sound | null = null
   private pads: Array<Sound | null> = [null, null, null]
-  private padVoice: Voice | null = null
-  private padVoiceScaleIdx = -1
+  private padVoices: Voice[] = []
   private victoryVoice: Voice | null = null
 
   // Mobile / platform-media backend (AudioPlayer via _creatorMedia)
@@ -33,10 +35,14 @@ export class AudioEngine {
   private launchUrl = ""
   private victoryUrl = ""
   private noteUrls: string[] = []
-  private padPlayer: AudioPlayer | null = null
-  private padPlayerScaleIdx = -1
+  private padDecks: ActiveMediaVoice[] = []
   private victoryPlayer: AudioPlayer | null = null
   private activeMediaVoices: ActiveMediaVoice[] = []
+
+  // Shared A/B ambient pad loop scheduler
+  private padTimer = 0
+  private padRunningScaleIdx = -1
+  private appPaused = false
 
   private _volume = 0.85
   private _musicVolume = 0.75
@@ -100,12 +106,8 @@ export class AudioEngine {
     const next = ((index % COSMIC_SCALES.length) + COSMIC_SCALES.length) % COSMIC_SCALES.length
     const changed = next !== this.scaleIndex
     this.scaleIndex = next
-    if (changed && this._ready && !this.musicMuted) {
-      if (audio.supported) {
-        this.ensurePadRunning()
-      } else if (this.mediaMode) {
-        this.ensureMediaPadRunning()
-      }
+    if (changed && this._ready && !this.musicMuted && !this.appPaused) {
+      this.restartAmbientForScale()
     }
     return this.scale
   }
@@ -157,21 +159,30 @@ export class AudioEngine {
       sfx.muted = isSfxSilent
       music.muted = isMusicSilent
       sfx.volume = 1.0 * this._volume
-      music.volume = 0.55 * this._musicVolume
-      if (!isMusicSilent) this.ensurePadRunning()
+      music.volume = 0.56 * this._musicVolume
+      if (isMusicSilent) {
+        this.stopAmbientScheduler(0.12)
+      } else if (this._ready && !this.appPaused) {
+        this.ensureAmbientRunning()
+      }
       return
     }
 
     if (this.mediaMode) {
-      if (this.padPlayer) {
-        this.padPlayer.volume = isMusicSilent ? 0 : MEDIA_PAD_GAIN * this._musicVolume
-        if (isMusicSilent && this.padPlayer.playing) {
-          this.padPlayer.pause()
-        } else if (!isMusicSilent && !this.padPlayer.playing) {
-          this.padPlayer.play()
+      if (isMusicSilent) {
+        this.stopAmbientScheduler(0)
+      } else {
+        const targetVol = MEDIA_PAD_GAIN * this._musicVolume
+        for (const deck of this.padDecks) {
+          try {
+            deck.player.volume = targetVol
+          } catch {
+            // ignore
+          }
         }
-      } else if (!isMusicSilent && this._ready) {
-        this.ensureMediaPadRunning()
+        if (this._ready && !this.appPaused) {
+          this.ensureAmbientRunning()
+        }
       }
       if (isSfxSilent) {
         this.stopSfx(0)
@@ -215,21 +226,119 @@ export class AudioEngine {
     }
   }
 
+  private stopAmbientScheduler(fade = 0.25): void {
+    if (this.padTimer) {
+      clearTimeout(this.padTimer)
+      this.padTimer = 0
+    }
+    this.padRunningScaleIdx = -1
+
+    if (audio.supported) {
+      const voices = this.padVoices.splice(0, this.padVoices.length)
+      for (const v of voices) {
+        if (v.playing) v.stop({ fade })
+      }
+      return
+    }
+
+    const decks = this.padDecks.splice(0, this.padDecks.length)
+    for (const d of decks) {
+      clearTimeout(d.timer)
+      try {
+        d.player.stop()
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  private restartAmbientForScale(): void {
+    this.stopAmbientScheduler(0.6)
+    this.ensureAmbientRunning()
+  }
+
+  private ensureAmbientRunning(): void {
+    if (!this._ready || this.musicMuted || this.appPaused) return
+    if (this.padRunningScaleIdx === this.scaleIndex && this.padTimer !== 0) {
+      if (audio.supported && this.padVoices.some((v) => v.playing)) return
+      if (this.mediaMode && this.padDecks.length > 0) return
+    }
+    this.padRunningScaleIdx = this.scaleIndex
+    this.spawnPadDeck()
+    this.scheduleNextPadDeck()
+  }
+
+  private scheduleNextPadDeck(): void {
+    if (this.padTimer) clearTimeout(this.padTimer)
+    this.padTimer = setTimeout(() => {
+      this.padTimer = 0
+      if (!this._ready || this.musicMuted || this.appPaused) return
+      this.spawnPadDeck()
+      this.scheduleNextPadDeck()
+    }, PAD_STEP_MS)
+  }
+
+  private spawnPadDeck(): void {
+    if (audio.supported) {
+      const padSound = this.pads[this.scaleIndex] ?? this.pads[0]
+      if (!padSound) return
+      this.padVoices = this.padVoices.filter((v) => v.playing)
+      const voice = audio.play(padSound, {
+        bus: "music",
+        loop: false,
+        volume: 0.85,
+      })
+      this.padVoices.push(voice)
+      return
+    }
+
+    if (this.mediaMode) {
+      const url = this.padUrls[this.scaleIndex] ?? this.padUrls[0]
+      if (!url) return
+      try {
+        while (this.padDecks.length >= 2) {
+          const oldest = this.padDecks.shift()!
+          clearTimeout(oldest.timer)
+          try {
+            oldest.player.stop()
+          } catch {
+            // ignore
+          }
+        }
+        const player = new AudioPlayer(url)
+        player.loop = false
+        player.volume = MEDIA_PAD_GAIN * this._musicVolume
+
+        const entry: ActiveMediaVoice = { player, timer: 0 }
+        const cleanup = () => {
+          clearTimeout(entry.timer)
+          const idx = this.padDecks.indexOf(entry)
+          if (idx >= 0) this.padDecks.splice(idx, 1)
+        }
+        player.addEventListener("completed", cleanup)
+        entry.timer = setTimeout(cleanup, PAD_CLEANUP_MS)
+        this.padDecks.push(entry)
+        player.play()
+      } catch {
+        // ignore on hosts without media bridge
+      }
+    }
+  }
+
   private bindLifecycle(): void {
     if (this.lifecycleBound) return
     this.lifecycleBound = true
     try {
       if (typeof app !== "undefined" && typeof app.addEventListener === "function") {
         app.addEventListener("pause", () => {
-          if (this.padPlayer && this.padPlayer.playing) {
-            this.padPlayer.pause()
-          }
+          this.appPaused = true
+          this.stopAmbientScheduler(0.1)
           this.stopSfx(0.05)
         })
         app.addEventListener("resume", () => {
+          this.appPaused = false
           if (!this.musicMuted) {
-            if (this.mediaMode) this.ensureMediaPadRunning()
-            else this.ensurePadRunning()
+            this.ensureAmbientRunning()
           }
         })
       }
@@ -244,7 +353,6 @@ export class AudioEngine {
     if (audio.supported) {
       if (this._ready) {
         this.applyLevels()
-        this.ensurePadRunning()
         return Promise.resolve()
       }
       if (this._loading) return this._loading
@@ -290,52 +398,7 @@ export class AudioEngine {
       ]
     }
     this._ready = true
-    this.ensureMediaPadRunning()
-  }
-
-  private ensureMediaPadRunning(): void {
-    if (!this.mediaMode || this.padUrls.length === 0 || this.musicMuted) return
-    const url = this.padUrls[this.scaleIndex] ?? this.padUrls[0]
-    if (!url) return
-
-    try {
-      if (this.padPlayer && this.padPlayerScaleIdx !== this.scaleIndex) {
-        try {
-          this.padPlayer.stop()
-        } catch {
-          // ignore
-        }
-        this.padPlayer = null
-        this.padPlayerScaleIdx = -1
-      }
-
-      if (!this.padPlayer) {
-        const player = new AudioPlayer(url)
-        player.loop = true
-        player.volume = MEDIA_PAD_GAIN * this._musicVolume
-        player.addEventListener("completed", () => {
-          if (this.padPlayer === player && !this.musicMuted) {
-            try {
-              player.time = 0
-              player.play()
-            } catch {
-              // ignore
-            }
-          }
-        })
-        this.padPlayer = player
-        this.padPlayerScaleIdx = this.scaleIndex
-        player.play()
-        return
-      }
-
-      this.padPlayer.volume = MEDIA_PAD_GAIN * this._musicVolume
-      if (!this.padPlayer.playing) {
-        this.padPlayer.play()
-      }
-    } catch {
-      // ignore on hosts without media bridge
-    }
+    this.ensureAmbientRunning()
   }
 
   private pickNoteUrl(noteIdx: number): string {
@@ -358,9 +421,9 @@ export class AudioEngine {
     return this.noteUrls[bestIdx] ?? ""
   }
 
-  private playMediaOneShot(url: string, volume: number, maxDurationMs = 1800): void {
+  private playMediaOneShot(url: string, volume: number, maxDurationMs = 1500): void {
     if (!this.mediaMode || this.muted || !url) return
-    this.ensureMediaPadRunning()
+    this.ensureAmbientRunning()
     try {
       while (this.activeMediaVoices.length >= MAX_MEDIA_VOICES) {
         const oldest = this.activeMediaVoices.shift()!
@@ -427,30 +490,9 @@ export class AudioEngine {
       this._ready = Boolean(this.bell || this.harp || this.crystal || this.pads[0])
 
       this.applyLevels()
-      this.ensurePadRunning()
     } catch (e) {
       console.warn("Audio load skipped:", e)
     }
-  }
-
-  private ensurePadRunning(): void {
-    if (!this._ready || !audio.supported || this.musicMuted) return
-    const padSound = this.pads[this.scaleIndex] ?? this.pads[0]
-    if (!padSound) return
-
-    if (this.padVoice && this.padVoice.playing && this.padVoiceScaleIdx === this.scaleIndex) {
-      return
-    }
-    if (this.padVoice && this.padVoice.playing) {
-      this.padVoice.stop({ fade: 0.65 })
-    }
-    this.padVoiceScaleIdx = this.scaleIndex
-    this.padVoice = audio.play(padSound, {
-      bus: "music",
-      loop: true,
-      volume: 0.82,
-      fade: 0.9,
-    })
   }
 
   private panFromPos(pos: [number, number, number]): number {
