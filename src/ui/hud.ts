@@ -653,7 +653,16 @@ export function createHud(sim: OrbitalSimulation): HudHandle {
   let lastAchCount = -1
   let lastTipSig = ""
   let lastNotesPlayed = 0
+  let lastNotePulseAt = 0
+  let lastBadgeNum = ""
+  let lastProgressText = ""
+  let lastLandTitle = ""
+  let lastActionLabel = ""
+  let lastQuickScale = ""
+  let lastTickerText = ""
+  let lastTickerColor = ""
   let sceneOpened = false
+  const isMobile = device.platform === "android" || device.platform === "ios"
 
   const localizedScaleName = (idx: number, lang: SimState["lang"]): string => {
     const str = DICT[lang]
@@ -760,42 +769,79 @@ export function createHud(sim: OrbitalSimulation): HudHandle {
 
     const scaleText = localizedScaleName(s.scaleIdx, s.lang)
 
+    let nextBadgeNum = ""
+    let nextProgress = ""
+    let nextLandTitle = ""
+    let nextActionLabel = ""
     if (s.mode === "puzzle") {
-      const badgeNum =
+      nextBadgeNum =
         s.secretIndex !== null
           ? `★ ${s.secretIndex + 1}`
           : s.endless
             ? `∞ ${s.endlessStage}`
             : String(s.levelNumber)
-      levelNumLabel.text = badgeNum
-      progressBadge.text = `✦ ${s.litCrystals}/${s.totalCrystals}`
-      landTitle.text = `${badgeNum}  ✦ ${s.litCrystals}/${s.totalCrystals}`
-      actionLabel.text = str.dockLevels
+      nextProgress = `✦ ${s.litCrystals}/${s.totalCrystals}`
+      nextLandTitle = `${nextBadgeNum}  ✦ ${s.litCrystals}/${s.totalCrystals}`
+      nextActionLabel = str.dockLevels
     } else {
       const presetTitle = str[s.presetNameKey]
-      levelNumLabel.text = presetTitle
-      progressBadge.text = `♪ ${s.notesPlayed}`
-      landTitle.text = `${presetTitle}  ♫ ${scaleText}`
-      quickScaleText.text = `♫ ${scaleText}`
-      actionLabel.text = str.dockPreset
+      nextBadgeNum = presetTitle
+      nextProgress = `♪ ${s.notesPlayed}`
+      nextLandTitle = `${presetTitle}  ♫ ${scaleText}`
+      const nextQuickScale = `♫ ${scaleText}`
+      if (lastQuickScale !== nextQuickScale) {
+        lastQuickScale = nextQuickScale
+        quickScaleText.text = nextQuickScale
+      }
+      nextActionLabel = str.dockPreset
     }
 
+    if (lastBadgeNum !== nextBadgeNum) {
+      lastBadgeNum = nextBadgeNum
+      levelNumLabel.text = nextBadgeNum
+    }
+    if (lastProgressText !== nextProgress) {
+      lastProgressText = nextProgress
+      progressBadge.text = nextProgress
+    }
+    if (lastLandTitle !== nextLandTitle) {
+      lastLandTitle = nextLandTitle
+      landTitle.text = nextLandTitle
+    }
+    if (lastActionLabel !== nextActionLabel) {
+      lastActionLabel = nextActionLabel
+      actionLabel.text = nextActionLabel
+    }
+
+    let nextTickerText = ""
+    let nextTickerColor = ""
     if (s.replayingMelody) {
-      noteTickerText.text = `♪ ${str.replayingMelody}`
-      noteTickerText.style({ color: GOLD_ACCENT })
+      nextTickerText = `♪ ${str.replayingMelody}`
+      nextTickerColor = GOLD_ACCENT
     } else if (s.recentNotes.length > 0) {
       const comboTag = s.combo >= 3 ? ` ×${s.combo}` : ""
-      noteTickerText.text = `♪ ${s.recentNotes.join(" · ")}${comboTag}`
-      noteTickerText.style({ color: s.combo >= 3 ? GOLD_ACCENT : "#a8e6ff" })
+      nextTickerText = `♪ ${s.recentNotes.join(" · ")}${comboTag}`
+      nextTickerColor = s.combo >= 3 ? GOLD_ACCENT : "#a8e6ff"
     } else {
-      noteTickerText.text = `♪ ${scaleText}`
-      noteTickerText.style({ color: "#8eb8e8" })
+      nextTickerText = `♪ ${scaleText}`
+      nextTickerColor = "#8eb8e8"
+    }
+
+    if (lastTickerText !== nextTickerText) {
+      lastTickerText = nextTickerText
+      noteTickerText.text = nextTickerText
+    }
+    if (lastTickerColor !== nextTickerColor) {
+      lastTickerColor = nextTickerColor
+      noteTickerText.style({ color: nextTickerColor })
     }
 
     if (s.notesPlayed !== lastNotesPlayed) {
       const increased = s.notesPlayed > lastNotesPlayed
       lastNotesPlayed = s.notesPlayed
-      if (sceneOpened && increased) {
+      const now = Date.now()
+      if (sceneOpened && increased && !isMobile && now - lastNotePulseAt > 320) {
+        lastNotePulseAt = now
         noteTickerPill.animateFrom({
           transform: "scale(1.06)",
           duration: 180,

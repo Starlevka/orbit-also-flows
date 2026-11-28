@@ -258,13 +258,13 @@ export class AchievementTracker {
 
   recordShieldBounce(): number {
     this.stats.shieldBounces++
-    this.save()
+    this.onDirty?.()
     return this.stats.shieldBounces
   }
 
   recordPortalJump(): number {
     this.stats.portalJumps++
-    this.save()
+    this.onDirty?.()
     return this.stats.portalJumps
   }
 

@@ -1,21 +1,15 @@
-// Hybrid audio engine: game mixer (Sound/audio.play) on desktop + native AudioPlayer bank on mobile
+// Hybrid audio engine: game mixer (Sound/audio.play) on desktop + zero-allocation AudioPlayer pool on mobile
 // Uses equal-power A/B overlapping pad decks to eliminate Android MediaPlayer loop gaps
 
 import { COSMIC_SCALES, scaleNoteName, scalePitch, type CosmicScale } from "./scales"
 
 const STORAGE_VOLUME = "orbit_flows_vol_v1"
 const STORAGE_MUSIC_VOLUME = "orbit_flows_music_vol_v1"
-const MAX_MEDIA_VOICES = 4
+const MAX_ACTIVE_MEDIA_SFX = 4
 const MEDIA_PAD_GAIN = 0.72
 const PAD_STEP_MS = 9300
-const PAD_CLEANUP_MS = 13200
 
 const NOTE_SEMITONES = [0, 2, 3, 4, 5, 7, 9, 10, 12, 14, 15, 16, 17, 19, 21, 22] as const
-
-interface ActiveMediaVoice {
-  player: AudioPlayer
-  timer: number
-}
 
 export class AudioEngine {
   // Desktop / game-audio backend (miniaudio)
@@ -28,16 +22,19 @@ export class AudioEngine {
   private padVoices: Voice[] = []
   private victoryVoice: Voice | null = null
 
-  // Mobile / platform-media backend (AudioPlayer via _creatorMedia)
+  // Mobile / platform-media backend (reusable pre-warmed AudioPlayer pool via _creatorMedia)
   private mediaMode = false
   private mediaUrlsReady = false
   private padUrls: string[] = []
   private launchUrl = ""
   private victoryUrl = ""
   private noteUrls: string[] = []
-  private padDecks: ActiveMediaVoice[] = []
+  private sfxPool = new Map<string, AudioPlayer>()
+  private padPairPool = new Map<string, [AudioPlayer, AudioPlayer]>()
+  private padDeckToggle = 0
+  private activeSfxOrder: AudioPlayer[] = []
   private victoryPlayer: AudioPlayer | null = null
-  private activeMediaVoices: ActiveMediaVoice[] = []
+  private warmTimers: number[] = []
 
   // Shared A/B ambient pad loop scheduler
   private padTimer = 0
@@ -106,8 +103,11 @@ export class AudioEngine {
     const next = ((index % COSMIC_SCALES.length) + COSMIC_SCALES.length) % COSMIC_SCALES.length
     const changed = next !== this.scaleIndex
     this.scaleIndex = next
-    if (changed && this._ready && !this.musicMuted && !this.appPaused) {
-      this.restartAmbientForScale()
+    if (changed && this._ready) {
+      if (this.mediaMode) this.prewarmCurrentScaleNotes()
+      if (!this.musicMuted && !this.appPaused) {
+        this.restartAmbientForScale()
+      }
     }
     return this.scale
   }
@@ -173,9 +173,10 @@ export class AudioEngine {
         this.stopAmbientScheduler(0)
       } else {
         const targetVol = MEDIA_PAD_GAIN * this._musicVolume
-        for (const deck of this.padDecks) {
+        for (const [a, b] of this.padPairPool.values()) {
           try {
-            deck.player.volume = targetVol
+            if (a.playing) a.volume = targetVol
+            if (b.playing) b.volume = targetVol
           } catch {
             // ignore
           }
@@ -206,23 +207,21 @@ export class AudioEngine {
     }
 
     if (this.mediaMode) {
-      if (this.victoryPlayer) {
+      if (this.victoryPlayer && this.victoryPlayer.playing) {
         try {
-          this.victoryPlayer.stop()
-        } catch {
-          // ignore
-        }
-        this.victoryPlayer = null
-      }
-      const list = this.activeMediaVoices.splice(0, this.activeMediaVoices.length)
-      for (const item of list) {
-        clearTimeout(item.timer)
-        try {
-          item.player.stop()
+          this.victoryPlayer.pause()
         } catch {
           // ignore
         }
       }
+      for (const p of this.activeSfxOrder) {
+        try {
+          if (p.playing) p.pause()
+        } catch {
+          // ignore
+        }
+      }
+      this.activeSfxOrder.length = 0
     }
   }
 
@@ -241,11 +240,10 @@ export class AudioEngine {
       return
     }
 
-    const decks = this.padDecks.splice(0, this.padDecks.length)
-    for (const d of decks) {
-      clearTimeout(d.timer)
+    for (const [a, b] of this.padPairPool.values()) {
       try {
-        d.player.stop()
+        if (a.playing) a.pause()
+        if (b.playing) b.pause()
       } catch {
         // ignore
       }
@@ -261,7 +259,10 @@ export class AudioEngine {
     if (!this._ready || this.musicMuted || this.appPaused) return
     if (this.padRunningScaleIdx === this.scaleIndex && this.padTimer !== 0) {
       if (audio.supported && this.padVoices.some((v) => v.playing)) return
-      if (this.mediaMode && this.padDecks.length > 0) return
+      if (this.mediaMode) {
+        const pair = this.padPairPool.get(this.padUrls[this.scaleIndex] ?? "")
+        if (pair && (pair[0].playing || pair[1].playing)) return
+      }
     }
     this.padRunningScaleIdx = this.scaleIndex
     this.spawnPadDeck()
@@ -276,6 +277,22 @@ export class AudioEngine {
       this.spawnPadDeck()
       this.scheduleNextPadDeck()
     }, PAD_STEP_MS)
+  }
+
+  private getOrCreatePadPair(url: string): [AudioPlayer, AudioPlayer] | null {
+    let pair = this.padPairPool.get(url)
+    if (pair) return pair
+    try {
+      const a = new AudioPlayer(url)
+      a.loop = false
+      const b = new AudioPlayer(url)
+      b.loop = false
+      pair = [a, b]
+      this.padPairPool.set(url, pair)
+      return pair
+    } catch {
+      return null
+    }
   }
 
   private spawnPadDeck(): void {
@@ -295,32 +312,16 @@ export class AudioEngine {
     if (this.mediaMode) {
       const url = this.padUrls[this.scaleIndex] ?? this.padUrls[0]
       if (!url) return
+      const pair = this.getOrCreatePadPair(url)
+      if (!pair) return
+      const deck = pair[this.padDeckToggle & 1]
+      this.padDeckToggle++
       try {
-        while (this.padDecks.length >= 2) {
-          const oldest = this.padDecks.shift()!
-          clearTimeout(oldest.timer)
-          try {
-            oldest.player.stop()
-          } catch {
-            // ignore
-          }
-        }
-        const player = new AudioPlayer(url)
-        player.loop = false
-        player.volume = MEDIA_PAD_GAIN * this._musicVolume
-
-        const entry: ActiveMediaVoice = { player, timer: 0 }
-        const cleanup = () => {
-          clearTimeout(entry.timer)
-          const idx = this.padDecks.indexOf(entry)
-          if (idx >= 0) this.padDecks.splice(idx, 1)
-        }
-        player.addEventListener("completed", cleanup)
-        entry.timer = setTimeout(cleanup, PAD_CLEANUP_MS)
-        this.padDecks.push(entry)
-        player.play()
+        deck.time = 0
+        deck.volume = MEDIA_PAD_GAIN * this._musicVolume
+        deck.play()
       } catch {
-        // ignore on hosts without media bridge
+        // ignore
       }
     }
   }
@@ -362,7 +363,7 @@ export class AudioEngine {
       return this._loading
     }
 
-    // Fallback to native AudioPlayer (_creatorMedia) on Android / iOS hosts
+    // Fallback to native AudioPlayer pool (_creatorMedia) on Android / iOS hosts
     this.initMediaBackend()
     return Promise.resolve()
   }
@@ -396,9 +397,37 @@ export class AudioEngine {
         asset("../../assets/audio/notes/n14.wav"),
         asset("../../assets/audio/notes/n15.wav"),
       ]
+      this.prewarmCurrentScaleNotes()
     }
     this._ready = true
     this.ensureAmbientRunning()
+  }
+
+  // Stagger player creation off gameplay collision frames so note hits allocate zero MediaPlayers
+  private prewarmCurrentScaleNotes(): void {
+    for (const id of this.warmTimers) clearTimeout(id)
+    this.warmTimers = []
+
+    const urlsToWarm = new Set<string>()
+    if (this.launchUrl) urlsToWarm.add(this.launchUrl)
+    for (let i = 0; i < 8; i++) {
+      const u = this.pickNoteUrl(i)
+      if (u && !this.sfxPool.has(u)) urlsToWarm.add(u)
+    }
+
+    const list = Array.from(urlsToWarm)
+    for (let i = 0; i < list.length; i++) {
+      const url = list[i]
+      const tid = setTimeout(() => {
+        if (this.appPaused || this.sfxPool.has(url)) return
+        try {
+          this.sfxPool.set(url, new AudioPlayer(url))
+        } catch {
+          // ignore
+        }
+      }, 160 + i * 70)
+      this.warmTimers.push(tid)
+    }
   }
 
   private pickNoteUrl(noteIdx: number): string {
@@ -421,36 +450,36 @@ export class AudioEngine {
     return this.noteUrls[bestIdx] ?? ""
   }
 
-  private playMediaOneShot(url: string, volume: number, maxDurationMs = 1500): void {
+  private playMediaOneShot(url: string, volume: number): void {
     if (!this.mediaMode || this.muted || !url) return
     this.ensureAmbientRunning()
     try {
-      while (this.activeMediaVoices.length >= MAX_MEDIA_VOICES) {
-        const oldest = this.activeMediaVoices.shift()!
-        clearTimeout(oldest.timer)
-        try {
-          oldest.player.stop()
-        } catch {
-          // ignore
+      let player = this.sfxPool.get(url)
+      if (!player) {
+        player = new AudioPlayer(url)
+        this.sfxPool.set(url, player)
+      }
+
+      const existingIdx = this.activeSfxOrder.indexOf(player)
+      if (existingIdx >= 0) {
+        this.activeSfxOrder.splice(existingIdx, 1)
+      } else {
+        while (this.activeSfxOrder.length >= MAX_ACTIVE_MEDIA_SFX) {
+          const oldest = this.activeSfxOrder.shift()!
+          if (oldest.playing) {
+            try {
+              oldest.pause()
+            } catch {
+              // ignore
+            }
+          }
         }
       }
 
-      const player = new AudioPlayer(url)
       player.volume = Math.max(0.04, Math.min(1, volume * this._volume))
-
-      const entry: ActiveMediaVoice = {
-        player,
-        timer: 0,
-      }
-      const cleanup = () => {
-        clearTimeout(entry.timer)
-        const idx = this.activeMediaVoices.indexOf(entry)
-        if (idx >= 0) this.activeMediaVoices.splice(idx, 1)
-      }
-      player.addEventListener("completed", cleanup)
-      entry.timer = setTimeout(cleanup, maxDurationMs)
-      this.activeMediaVoices.push(entry)
+      player.time = 0
       player.play()
+      this.activeSfxOrder.push(player)
     } catch {
       // ignore on hosts without media bridge
     }
@@ -504,7 +533,7 @@ export class AudioEngine {
     const label = scaleNoteName(this.scale, noteIdx)
     if (this.muted || !this._ready) return label
     const now = Date.now()
-    if (now - this.lastLaunchAt < 85) return label
+    if (now - this.lastLaunchAt < 90) return label
     this.lastLaunchAt = now
 
     if (audio.supported) {
@@ -526,8 +555,8 @@ export class AudioEngine {
         })
       }
     } else if (this.mediaMode) {
-      this.playMediaOneShot(this.launchUrl, 0.34 + powerNorm * 0.18, 900)
-      this.playMediaOneShot(this.pickNoteUrl(noteIdx), 0.45, 1100)
+      // Play single pre-warmed harmonic pluck on mobile launch to avoid dual-decoder spikes
+      this.playMediaOneShot(this.pickNoteUrl(noteIdx), 0.52 + powerNorm * 0.16)
     }
     return label
   }
@@ -536,7 +565,7 @@ export class AudioEngine {
     const label = scaleNoteName(this.scale, noteIdx + 2)
     if (this.muted || !this._ready) return label
     const now = Date.now()
-    if (!firstLit && now - this.lastCrystalAt < 110) return label
+    if (!firstLit && now - this.lastCrystalAt < 115) return label
     this.lastCrystalAt = now
 
     if (audio.supported && this.crystal) {
@@ -549,7 +578,7 @@ export class AudioEngine {
         priority: firstLit ? 4 : 2,
       })
     } else if (this.mediaMode) {
-      this.playMediaOneShot(this.pickNoteUrl(noteIdx + 2), firstLit ? 0.82 : 0.54, 1200)
+      this.playMediaOneShot(this.pickNoteUrl(noteIdx + 2), firstLit ? 0.82 : 0.54)
     }
     return label
   }
@@ -558,7 +587,7 @@ export class AudioEngine {
     const label = scaleNoteName(this.scale, noteIdx)
     if (this.muted || !this._ready) return label
     const now = Date.now()
-    if (now - this.lastHarpAt < 95) return label
+    if (now - this.lastHarpAt < 100) return label
     this.lastHarpAt = now
 
     if (audio.supported && this.harp) {
@@ -569,7 +598,7 @@ export class AudioEngine {
         pitch: scalePitch(this.scale, noteIdx),
       })
     } else if (this.mediaMode) {
-      this.playMediaOneShot(this.pickNoteUrl(noteIdx), volume * 0.95, 1100)
+      this.playMediaOneShot(this.pickNoteUrl(noteIdx), volume * 0.95)
     }
     return label
   }
@@ -589,7 +618,7 @@ export class AudioEngine {
         pitch: scalePitch(this.scale, noteIdx),
       })
     } else if (this.mediaMode) {
-      this.playMediaOneShot(this.pickNoteUrl(noteIdx), volume * 0.92, 1100)
+      this.playMediaOneShot(this.pickNoteUrl(noteIdx), volume * 0.92)
     }
     return label
   }
@@ -612,16 +641,12 @@ export class AudioEngine {
 
     if (this.mediaMode && this.victoryUrl) {
       try {
-        if (this.victoryPlayer) {
-          this.victoryPlayer.stop()
+        if (!this.victoryPlayer) {
+          this.victoryPlayer = new AudioPlayer(this.victoryUrl)
         }
-        const p = new AudioPlayer(this.victoryUrl)
-        p.volume = Math.max(0.05, Math.min(1, 0.56 * this._volume))
-        p.addEventListener("completed", () => {
-          if (this.victoryPlayer === p) this.victoryPlayer = null
-        })
-        this.victoryPlayer = p
-        p.play()
+        this.victoryPlayer.volume = Math.max(0.05, Math.min(1, 0.56 * this._volume))
+        this.victoryPlayer.time = 0
+        this.victoryPlayer.play()
       } catch {
         // ignore
       }

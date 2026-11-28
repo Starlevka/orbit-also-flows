@@ -148,6 +148,8 @@ export class OrbitalSimulation {
   private pinchPrevCenter = { x: 0, y: 0 }
 
   private loopId = 0
+  private persistTimer = 0
+  private lastVibrateAt = 0
   private welcomed = false
   private touchedSettings = { lang: false, gfx: false, volume: false, musicVolume: false }
   private listeners: Array<(state: SimState) => void> = []
@@ -172,7 +174,7 @@ export class OrbitalSimulation {
     const localSnap = loadLocalSnapshot()
     this.applySnapshot(localSnap, false)
     this.reconcileMilestoneAchievements()
-    this.achievements.setChangeHandler(() => this.persistAll())
+    this.achievements.setChangeHandler(() => this.schedulePersist())
 
     try {
       if (typeof app !== "undefined" && typeof app.addEventListener === "function") {
@@ -334,7 +336,26 @@ export class OrbitalSimulation {
   }
 
   persistAll(): void {
+    if (this.persistTimer) {
+      clearTimeout(this.persistTimer)
+      this.persistTimer = 0
+    }
     saveSnapshot(this.buildSnapshot())
+  }
+
+  private schedulePersist(delayMs = 850): void {
+    if (this.persistTimer) clearTimeout(this.persistTimer)
+    this.persistTimer = setTimeout(() => {
+      this.persistTimer = 0
+      saveSnapshot(this.buildSnapshot())
+    }, delayMs)
+  }
+
+  private vibrateHit(kind: "light" | "medium" | "soft" | "success"): void {
+    const now = Date.now()
+    if (kind !== "success" && now - this.lastVibrateAt < 140) return
+    this.lastVibrateAt = now
+    device.vibrate(kind)
   }
 
   hasWelcomed(): boolean {
@@ -1255,8 +1276,17 @@ export class OrbitalSimulation {
   }
 
   private triggerBurst(emitter: Particles, x: number, y: number, z: number, count: number): void {
+    const scale =
+      this.graphicsQuality === "low"
+        ? 0.25
+        : this.isMobile
+          ? this.graphicsQuality === "medium"
+            ? 0.42
+            : 0.6
+          : 1.0
+    const finalCount = Math.max(3, Math.round(count * scale))
     emitter.position = [x, y, z]
-    emitter.spawn(count)
+    emitter.spawn(finalCount)
   }
 
   private triggerShockwave(
@@ -1565,7 +1595,7 @@ export class OrbitalSimulation {
               const label = this.audio.playHarp(7 + (p.colorIdx % 4), [destX, 0, destZ], 0.58)
               this.recordNote(label)
               stateChanged = true
-              device.vibrate("medium")
+              this.vibrateHit("medium")
               this.passedPortalInLevel = true
               if (this.achievements.recordPortalJump() >= 10) {
                 this.grantAchievement("portal_jump_10")
@@ -1600,7 +1630,7 @@ export class OrbitalSimulation {
               stateChanged = true
               this.triggerBurst(this.burstCyan, r.x + nx * r.radius, 0.1, r.z + nz * r.radius, 16)
               this.triggerShockwave(r.x, r.z, [0.8, 3.4, 2.2], 2.5)
-              device.vibrate("light")
+              this.vibrateHit("light")
               this.bouncedShieldInLevel = true
               if (this.achievements.recordShieldBounce() >= 10) {
                 this.grantAchievement("shield_bounce_10")
@@ -1624,7 +1654,7 @@ export class OrbitalSimulation {
             stateChanged = true
             this.triggerBurst(this.burstGold, p.x, 0, p.z, 22)
             this.triggerShockwave(s.x, s.z, [4.2, 2.5, 0.9], 2.8)
-            device.vibrate("soft")
+            this.vibrateHit("soft")
 
             if (
               this.mode === "puzzle" &&
@@ -1686,7 +1716,7 @@ export class OrbitalSimulation {
 
           this.triggerBurst(this.burstGold, c.x, 0.15, c.z, wasLit ? 14 : 30)
           this.triggerShockwave(c.x, c.z, [3.8, 2.8, 1.1], wasLit ? 2.4 : 3.8)
-          device.vibrate(wasLit ? "light" : "medium")
+          this.vibrateHit(wasLit ? "light" : "medium")
 
           if (this.mode === "puzzle" && !this.levelComplete) {
             if (this.crystals.every((cr) => cr.lit)) {
