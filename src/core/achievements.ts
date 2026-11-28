@@ -1,4 +1,4 @@
-// Достижения и секретные уровни (триггеры на 4, 11, 27, 30 и 45)
+// Achievements and secret star triggers (levels 4, 11, 27, 30, 45)
 
 import type { Lang } from "./i18n"
 

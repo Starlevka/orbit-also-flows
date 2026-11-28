@@ -1,4 +1,4 @@
-// Лады, названия нот и расчёт высоты звука
+// Musical scales, note names, and pitch math
 
 export interface CosmicScale {
   id: string

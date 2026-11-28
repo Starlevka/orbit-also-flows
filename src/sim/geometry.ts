@@ -1,4 +1,4 @@
-// Генерация 3D-геометрии: торы, кристаллы, декоративные кольца
+// Procedural 3D geometries: torus rings, faceted crystals, and compass cross
 
 export function createTorusGeometry(
   majorRadius: number,

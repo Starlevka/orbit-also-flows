@@ -1,4 +1,4 @@
-// Пространственный звук, реверберация и контроль голосов
+// Spatial audio engine, reverb, and voice overlap control
 
 import { COSMIC_SCALES, scaleNoteName, scalePitch, type CosmicScale } from "./scales"
 
@@ -89,12 +89,12 @@ export class AudioEngine {
       music.reverb = "hall"
 
       const [bell, harp, crystal, launch, victory, pad] = await Promise.all([
-        Sound.load(asset("../assets/audio/chime_bell.wav")),
-        Sound.load(asset("../assets/audio/harp_pluck.wav")),
-        Sound.load(asset("../assets/audio/crystal_ring.wav")),
-        Sound.load(asset("../assets/audio/launch_whoosh.wav")),
-        Sound.load(asset("../assets/audio/victory_chord.wav")),
-        Sound.load(asset("../assets/audio/ambient_pad.wav")),
+        Sound.load(asset("../../assets/audio/chime_bell.wav")),
+        Sound.load(asset("../../assets/audio/harp_pluck.wav")),
+        Sound.load(asset("../../assets/audio/crystal_ring.wav")),
+        Sound.load(asset("../../assets/audio/launch_whoosh.wav")),
+        Sound.load(asset("../../assets/audio/victory_chord.wav")),
+        Sound.load(asset("../../assets/audio/ambient_pad.wav")),
       ])
       this.bell = bell
       this.harp = harp

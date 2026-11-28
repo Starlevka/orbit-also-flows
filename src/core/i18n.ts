@@ -1,4 +1,4 @@
-// Локализация (RU / EN)
+// Localization strings (RU / EN)
 
 export type Lang = "ru" | "en"
 

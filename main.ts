@@ -1,6 +1,6 @@
-import { AudioEngine } from "./src/audioEngine"
-import { createHud } from "./src/hud"
-import { OrbitalSimulation } from "./src/simulation"
+import { AudioEngine } from "./src/core/audioEngine"
+import { OrbitalSimulation } from "./src/sim/simulation"
+import { createHud } from "./src/ui/hud"
 
 app.setKeepAwake(true)
 
@@ -11,5 +11,4 @@ const hudWidgets = createHud(sim)
 sim.scene.widgets(...hudWidgets)
 sim.scene.open()
 
-void audioEngine.init()
 sim.start()
