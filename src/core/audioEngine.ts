@@ -1,10 +1,19 @@
-// Spatial stereo audio engine with reverb, volume persistence, and overlap control
+// Hybrid audio engine: game mixer (Sound/audio.play) on desktop + native AudioPlayer bank on mobile
 
 import { COSMIC_SCALES, scaleNoteName, scalePitch, type CosmicScale } from "./scales"
 
 const STORAGE_VOLUME = "orbit_flows_vol_v1"
+const MAX_MEDIA_VOICES = 6
+
+const NOTE_SEMITONES = [0, 2, 3, 4, 5, 7, 9, 10, 12, 14, 15, 16, 17, 19, 21, 22] as const
+
+interface ActiveMediaVoice {
+  player: AudioPlayer
+  timer: number
+}
 
 export class AudioEngine {
+  // Desktop / game-audio backend (miniaudio)
   private bell: Sound | null = null
   private harp: Sound | null = null
   private crystal: Sound | null = null
@@ -13,6 +22,17 @@ export class AudioEngine {
   private pad: Sound | null = null
   private padVoice: Voice | null = null
   private victoryVoice: Voice | null = null
+
+  // Mobile / platform-media backend (AudioPlayer via _creatorMedia)
+  private mediaMode = false
+  private mediaUrlsReady = false
+  private padUrl = ""
+  private launchUrl = ""
+  private victoryUrl = ""
+  private noteUrls: string[] = []
+  private padPlayer: AudioPlayer | null = null
+  private victoryPlayer: AudioPlayer | null = null
+  private activeMediaVoices: ActiveMediaVoice[] = []
 
   private _volume = 0.85
   private _muted = false
@@ -23,6 +43,7 @@ export class AudioEngine {
   private lastCrystalAt = 0
   private lastLaunchAt = 0
   private scaleIndex = 0
+  private lifecycleBound = false
 
   constructor() {
     try {
@@ -76,7 +97,7 @@ export class AudioEngine {
     } catch {
       // ignore
     }
-    this.applyBusLevels()
+    this.applyLevels()
   }
 
   setMuted(muted: boolean): void {
@@ -84,20 +105,40 @@ export class AudioEngine {
     if (!muted && this._volume <= 0.005) {
       this._volume = 0.85
     }
-    this.applyBusLevels()
+    this.applyLevels()
   }
 
-  private applyBusLevels(): void {
-    if (!audio.supported) return
+  private applyLevels(): void {
     const isSilent = this._muted || this._volume <= 0.005
-    audio.master.muted = false
-    audio.master.volume = 1.0
-    const sfx = audio.bus("sfx")
-    const music = audio.bus("music")
-    sfx.muted = isSilent
-    music.muted = isSilent
-    sfx.volume = 1.0 * this._volume
-    music.volume = 0.32 * this._volume
+
+    if (audio.supported) {
+      audio.master.muted = false
+      audio.master.volume = 1.0
+      const sfx = audio.bus("sfx")
+      const music = audio.bus("music")
+      sfx.muted = isSilent
+      music.muted = isSilent
+      sfx.volume = 1.0 * this._volume
+      music.volume = 0.32 * this._volume
+      if (!isSilent) this.ensurePadRunning()
+      return
+    }
+
+    if (this.mediaMode) {
+      if (this.padPlayer) {
+        this.padPlayer.volume = isSilent ? 0 : 0.26 * this._volume
+        if (isSilent && this.padPlayer.playing) {
+          this.padPlayer.pause()
+        } else if (!isSilent && !this.padPlayer.playing) {
+          this.padPlayer.play()
+        }
+      } else if (!isSilent && this._ready) {
+        this.ensureMediaPadRunning()
+      }
+      if (isSilent) {
+        this.stopSfx(0)
+      }
+    }
   }
 
   toggleMute(): boolean {
@@ -106,30 +147,181 @@ export class AudioEngine {
   }
 
   stopSfx(fade = 0.1): void {
-    if (!audio.supported || !this._ready) return
-    if (this.victoryVoice && this.victoryVoice.playing) {
-      this.victoryVoice.stop({ fade: Math.min(0.08, fade) })
-      this.victoryVoice = null
+    if (audio.supported && this._ready) {
+      if (this.victoryVoice && this.victoryVoice.playing) {
+        this.victoryVoice.stop({ fade: Math.min(0.08, fade) })
+        this.victoryVoice = null
+      }
+      audio.bus("sfx").stopAll(fade)
+      return
     }
-    audio.bus("sfx").stopAll(fade)
+
+    if (this.mediaMode) {
+      if (this.victoryPlayer) {
+        try {
+          this.victoryPlayer.stop()
+        } catch {
+          // ignore
+        }
+        this.victoryPlayer = null
+      }
+      const list = this.activeMediaVoices.splice(0, this.activeMediaVoices.length)
+      for (const item of list) {
+        clearTimeout(item.timer)
+        try {
+          item.player.stop()
+        } catch {
+          // ignore
+        }
+      }
+    }
+  }
+
+  private bindLifecycle(): void {
+    if (this.lifecycleBound) return
+    this.lifecycleBound = true
+    try {
+      if (typeof app !== "undefined" && typeof app.addEventListener === "function") {
+        app.addEventListener("pause", () => {
+          if (this.padPlayer && this.padPlayer.playing) {
+            this.padPlayer.pause()
+          }
+          this.stopSfx(0.05)
+        })
+        app.addEventListener("resume", () => {
+          if (!this.muted) {
+            if (this.mediaMode) this.ensureMediaPadRunning()
+            else this.ensurePadRunning()
+          }
+        })
+      }
+    } catch {
+      // ignore
+    }
   }
 
   init(): Promise<void> {
-    if (this._ready) {
-      this.applyBusLevels()
-      this.ensurePadRunning()
-      return Promise.resolve()
-    }
-    if (this._loading) return this._loading
-    if (!audio.supported) return Promise.resolve()
+    this.bindLifecycle()
 
-    this._loading = this.loadAll().finally(() => {
-      this._loading = null
-    })
-    return this._loading
+    if (audio.supported) {
+      if (this._ready) {
+        this.applyLevels()
+        this.ensurePadRunning()
+        return Promise.resolve()
+      }
+      if (this._loading) return this._loading
+      this._loading = this.loadGameAudio().finally(() => {
+        this._loading = null
+      })
+      return this._loading
+    }
+
+    // Fallback to native AudioPlayer (_creatorMedia) on Android / iOS hosts
+    this.initMediaBackend()
+    return Promise.resolve()
   }
 
-  private async loadAll(): Promise<void> {
+  private initMediaBackend(): void {
+    this.mediaMode = true
+    if (!this.mediaUrlsReady) {
+      this.mediaUrlsReady = true
+      this.padUrl = asset("../../assets/audio/ambient_pad.wav")
+      this.launchUrl = asset("../../assets/audio/launch_whoosh.wav")
+      this.victoryUrl = asset("../../assets/audio/victory_chord.wav")
+      this.noteUrls = [
+        asset("../../assets/audio/notes/n0.wav"),
+        asset("../../assets/audio/notes/n1.wav"),
+        asset("../../assets/audio/notes/n2.wav"),
+        asset("../../assets/audio/notes/n3.wav"),
+        asset("../../assets/audio/notes/n4.wav"),
+        asset("../../assets/audio/notes/n5.wav"),
+        asset("../../assets/audio/notes/n6.wav"),
+        asset("../../assets/audio/notes/n7.wav"),
+        asset("../../assets/audio/notes/n8.wav"),
+        asset("../../assets/audio/notes/n9.wav"),
+        asset("../../assets/audio/notes/n10.wav"),
+        asset("../../assets/audio/notes/n11.wav"),
+        asset("../../assets/audio/notes/n12.wav"),
+        asset("../../assets/audio/notes/n13.wav"),
+        asset("../../assets/audio/notes/n14.wav"),
+        asset("../../assets/audio/notes/n15.wav"),
+      ]
+    }
+    this._ready = true
+    this.ensureMediaPadRunning()
+  }
+
+  private ensureMediaPadRunning(): void {
+    if (!this.mediaMode || !this.padUrl || this.muted) return
+    try {
+      if (!this.padPlayer) {
+        this.padPlayer = new AudioPlayer(this.padUrl)
+        this.padPlayer.loop = true
+      }
+      this.padPlayer.volume = 0.26 * this._volume
+      if (!this.padPlayer.playing) {
+        this.padPlayer.play()
+      }
+    } catch {
+      // ignore on hosts without media bridge
+    }
+  }
+
+  private pickNoteUrl(noteIdx: number): string {
+    const scale = this.scale
+    const n = scale.semitones.length
+    const safeIdx = ((noteIdx % n) + n) % n
+    let target = scale.semitones[safeIdx]
+    while (target < 0) target += 12
+    while (target > 22) target -= 12
+
+    let bestIdx = 0
+    let bestDiff = 999
+    for (let i = 0; i < NOTE_SEMITONES.length; i++) {
+      const diff = Math.abs(NOTE_SEMITONES[i] - target)
+      if (diff < bestDiff) {
+        bestDiff = diff
+        bestIdx = i
+      }
+    }
+    return this.noteUrls[bestIdx] ?? ""
+  }
+
+  private playMediaOneShot(url: string, volume: number, maxDurationMs = 1800): void {
+    if (!this.mediaMode || this.muted || !url) return
+    try {
+      while (this.activeMediaVoices.length >= MAX_MEDIA_VOICES) {
+        const oldest = this.activeMediaVoices.shift()!
+        clearTimeout(oldest.timer)
+        try {
+          oldest.player.stop()
+        } catch {
+          // ignore
+        }
+      }
+
+      const player = new AudioPlayer(url)
+      player.volume = Math.max(0.04, Math.min(1, volume * this._volume))
+
+      const entry: ActiveMediaVoice = {
+        player,
+        timer: 0,
+      }
+      const cleanup = () => {
+        clearTimeout(entry.timer)
+        const idx = this.activeMediaVoices.indexOf(entry)
+        if (idx >= 0) this.activeMediaVoices.splice(idx, 1)
+      }
+      player.addEventListener("completed", cleanup)
+      entry.timer = setTimeout(cleanup, maxDurationMs)
+      this.activeMediaVoices.push(entry)
+      player.play()
+    } catch {
+      // ignore on hosts without media bridge
+    }
+  }
+
+  private async loadGameAudio(): Promise<void> {
     try {
       audio.master.muted = false
       audio.master.volume = 1.0
@@ -160,7 +352,7 @@ export class AudioEngine {
       this.pad = pick(5)
       this._ready = Boolean(this.bell || this.harp || this.crystal || this.pad)
 
-      this.applyBusLevels()
+      this.applyLevels()
       this.ensurePadRunning()
     } catch (e) {
       console.warn("Audio load skipped:", e)
@@ -186,87 +378,129 @@ export class AudioEngine {
   playLaunch(powerNorm: number, pos: [number, number, number]): string {
     const noteIdx = 2 + Math.floor(powerNorm * 6)
     const label = scaleNoteName(this.scale, noteIdx)
-    if (this.muted || !this._ready || !audio.supported) return label
+    if (this.muted || !this._ready) return label
     const now = Date.now()
-    if (now - this.lastLaunchAt < 80) return label
+    if (now - this.lastLaunchAt < 85) return label
     this.lastLaunchAt = now
-    const pan = this.panFromPos(pos)
-    if (this.launch) {
-      audio.play(this.launch, {
-        bus: "sfx",
-        pan,
-        volume: 0.42 + powerNorm * 0.24,
-        pitch: 0.85 + powerNorm * 0.45,
-      })
-    }
-    if (this.harp) {
-      audio.play(this.harp, {
-        bus: "sfx",
-        pan,
-        volume: 0.36,
-        pitch: scalePitch(this.scale, noteIdx),
-      })
+
+    if (audio.supported) {
+      const pan = this.panFromPos(pos)
+      if (this.launch) {
+        audio.play(this.launch, {
+          bus: "sfx",
+          pan,
+          volume: 0.42 + powerNorm * 0.24,
+          pitch: 0.85 + powerNorm * 0.45,
+        })
+      }
+      if (this.harp) {
+        audio.play(this.harp, {
+          bus: "sfx",
+          pan,
+          volume: 0.36,
+          pitch: scalePitch(this.scale, noteIdx),
+        })
+      }
+    } else if (this.mediaMode) {
+      this.playMediaOneShot(this.launchUrl, 0.34 + powerNorm * 0.18, 900)
+      this.playMediaOneShot(this.pickNoteUrl(noteIdx), 0.45, 1100)
     }
     return label
   }
 
   playCrystal(noteIdx: number, pos: [number, number, number], firstLit: boolean): string {
     const label = scaleNoteName(this.scale, noteIdx + 2)
-    if (this.muted || !this._ready || !audio.supported || !this.crystal) return label
+    if (this.muted || !this._ready) return label
     const now = Date.now()
-    if (!firstLit && now - this.lastCrystalAt < 105) return label
+    if (!firstLit && now - this.lastCrystalAt < 110) return label
     this.lastCrystalAt = now
-    const pitch = scalePitch(this.scale, noteIdx + 2, -7)
-    audio.play(this.crystal, {
-      bus: "sfx",
-      pan: this.panFromPos(pos),
-      volume: firstLit ? 0.76 : 0.48,
-      pitch,
-      priority: firstLit ? 4 : 2,
-    })
+
+    if (audio.supported && this.crystal) {
+      const pitch = scalePitch(this.scale, noteIdx + 2, -7)
+      audio.play(this.crystal, {
+        bus: "sfx",
+        pan: this.panFromPos(pos),
+        volume: firstLit ? 0.76 : 0.48,
+        pitch,
+        priority: firstLit ? 4 : 2,
+      })
+    } else if (this.mediaMode) {
+      this.playMediaOneShot(this.pickNoteUrl(noteIdx + 2), firstLit ? 0.82 : 0.54, 1200)
+    }
     return label
   }
 
   playHarp(noteIdx: number, pos: [number, number, number], volume = 0.56): string {
     const label = scaleNoteName(this.scale, noteIdx)
-    if (this.muted || !this._ready || !audio.supported || !this.harp) return label
+    if (this.muted || !this._ready) return label
     const now = Date.now()
-    if (now - this.lastHarpAt < 90) return label
+    if (now - this.lastHarpAt < 95) return label
     this.lastHarpAt = now
-    audio.play(this.harp, {
-      bus: "sfx",
-      pan: this.panFromPos(pos),
-      volume,
-      pitch: scalePitch(this.scale, noteIdx),
-    })
+
+    if (audio.supported && this.harp) {
+      audio.play(this.harp, {
+        bus: "sfx",
+        pan: this.panFromPos(pos),
+        volume,
+        pitch: scalePitch(this.scale, noteIdx),
+      })
+    } else if (this.mediaMode) {
+      this.playMediaOneShot(this.pickNoteUrl(noteIdx), volume * 0.95, 1100)
+    }
     return label
   }
 
   playBell(noteIdx: number, pos: [number, number, number], volume = 0.5): string {
     const label = scaleNoteName(this.scale, noteIdx)
-    if (this.muted || !this._ready || !audio.supported || !this.bell) return label
+    if (this.muted || !this._ready) return label
     const now = Date.now()
     if (now - this.lastBellAt < 120) return label
     this.lastBellAt = now
-    audio.play(this.bell, {
-      bus: "sfx",
-      pan: this.panFromPos(pos),
-      volume,
-      pitch: scalePitch(this.scale, noteIdx),
-    })
+
+    if (audio.supported && this.bell) {
+      audio.play(this.bell, {
+        bus: "sfx",
+        pan: this.panFromPos(pos),
+        volume,
+        pitch: scalePitch(this.scale, noteIdx),
+      })
+    } else if (this.mediaMode) {
+      this.playMediaOneShot(this.pickNoteUrl(noteIdx), volume * 0.92, 1100)
+    }
     return label
   }
 
   playVictory(): void {
-    if (this.muted || !this._ready || !audio.supported || !this.victory) return
-    if (this.victoryVoice && this.victoryVoice.playing) {
-      this.victoryVoice.stop({ fade: 0.08 })
+    if (this.muted || !this._ready) return
+
+    if (audio.supported && this.victory) {
+      if (this.victoryVoice && this.victoryVoice.playing) {
+        this.victoryVoice.stop({ fade: 0.08 })
+      }
+      this.victoryVoice = audio.play(this.victory, {
+        bus: "sfx",
+        volume: 0.46,
+        priority: 10,
+        fade: 0.04,
+      })
+      return
     }
-    this.victoryVoice = audio.play(this.victory, {
-      bus: "sfx",
-      volume: 0.46,
-      priority: 10,
-      fade: 0.04,
-    })
+
+    if (this.mediaMode && this.victoryUrl) {
+      try {
+        if (this.victoryPlayer) {
+          this.victoryPlayer.stop()
+        }
+        const p = new AudioPlayer(this.victoryUrl)
+        p.volume = Math.max(0.05, Math.min(1, 0.56 * this._volume))
+        p.addEventListener("completed", () => {
+          if (this.victoryPlayer === p) this.victoryPlayer = null
+        })
+        this.victoryPlayer = p
+        p.play()
+      } catch {
+        // ignore
+      }
+    }
   }
 }
