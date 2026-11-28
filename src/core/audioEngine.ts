@@ -4,6 +4,7 @@ import { COSMIC_SCALES, scaleNoteName, scalePitch, type CosmicScale } from "./sc
 
 const STORAGE_VOLUME = "orbit_flows_vol_v1"
 const MAX_MEDIA_VOICES = 6
+const MEDIA_PAD_GAIN = 0.56
 
 const NOTE_SEMITONES = [0, 2, 3, 4, 5, 7, 9, 10, 12, 14, 15, 16, 17, 19, 21, 22] as const
 
@@ -19,18 +20,20 @@ export class AudioEngine {
   private crystal: Sound | null = null
   private launch: Sound | null = null
   private victory: Sound | null = null
-  private pad: Sound | null = null
+  private pads: Array<Sound | null> = [null, null, null]
   private padVoice: Voice | null = null
+  private padVoiceScaleIdx = -1
   private victoryVoice: Voice | null = null
 
   // Mobile / platform-media backend (AudioPlayer via _creatorMedia)
   private mediaMode = false
   private mediaUrlsReady = false
-  private padUrl = ""
+  private padUrls: string[] = []
   private launchUrl = ""
   private victoryUrl = ""
   private noteUrls: string[] = []
   private padPlayer: AudioPlayer | null = null
+  private padPlayerScaleIdx = -1
   private victoryPlayer: AudioPlayer | null = null
   private activeMediaVoices: ActiveMediaVoice[] = []
 
@@ -77,9 +80,15 @@ export class AudioEngine {
   }
 
   setScale(index: number): CosmicScale {
-    this.scaleIndex = ((index % COSMIC_SCALES.length) + COSMIC_SCALES.length) % COSMIC_SCALES.length
-    if (this.padVoice) {
-      this.padVoice.pitch = this.scale.dronePitch
+    const next = ((index % COSMIC_SCALES.length) + COSMIC_SCALES.length) % COSMIC_SCALES.length
+    const changed = next !== this.scaleIndex
+    this.scaleIndex = next
+    if (changed && this._ready && !this.muted) {
+      if (audio.supported) {
+        this.ensurePadRunning()
+      } else if (this.mediaMode) {
+        this.ensureMediaPadRunning()
+      }
     }
     return this.scale
   }
@@ -119,14 +128,14 @@ export class AudioEngine {
       sfx.muted = isSilent
       music.muted = isSilent
       sfx.volume = 1.0 * this._volume
-      music.volume = 0.32 * this._volume
+      music.volume = 0.44 * this._volume
       if (!isSilent) this.ensurePadRunning()
       return
     }
 
     if (this.mediaMode) {
       if (this.padPlayer) {
-        this.padPlayer.volume = isSilent ? 0 : 0.26 * this._volume
+        this.padPlayer.volume = isSilent ? 0 : MEDIA_PAD_GAIN * this._volume
         if (isSilent && this.padPlayer.playing) {
           this.padPlayer.pause()
         } else if (!isSilent && !this.padPlayer.playing) {
@@ -225,7 +234,11 @@ export class AudioEngine {
     this.mediaMode = true
     if (!this.mediaUrlsReady) {
       this.mediaUrlsReady = true
-      this.padUrl = asset("../../assets/audio/ambient_pad.wav")
+      this.padUrls = [
+        asset("../../assets/audio/ambient_pad.wav"),
+        asset("../../assets/audio/ambient_crystal.wav"),
+        asset("../../assets/audio/ambient_nebula.wav"),
+      ]
       this.launchUrl = asset("../../assets/audio/launch_whoosh.wav")
       this.victoryUrl = asset("../../assets/audio/victory_chord.wav")
       this.noteUrls = [
@@ -252,13 +265,42 @@ export class AudioEngine {
   }
 
   private ensureMediaPadRunning(): void {
-    if (!this.mediaMode || !this.padUrl || this.muted) return
+    if (!this.mediaMode || this.padUrls.length === 0 || this.muted) return
+    const url = this.padUrls[this.scaleIndex] ?? this.padUrls[0]
+    if (!url) return
+
     try {
-      if (!this.padPlayer) {
-        this.padPlayer = new AudioPlayer(this.padUrl)
-        this.padPlayer.loop = true
+      if (this.padPlayer && this.padPlayerScaleIdx !== this.scaleIndex) {
+        try {
+          this.padPlayer.stop()
+        } catch {
+          // ignore
+        }
+        this.padPlayer = null
+        this.padPlayerScaleIdx = -1
       }
-      this.padPlayer.volume = 0.26 * this._volume
+
+      if (!this.padPlayer) {
+        const player = new AudioPlayer(url)
+        player.loop = true
+        player.volume = MEDIA_PAD_GAIN * this._volume
+        player.addEventListener("completed", () => {
+          if (this.padPlayer === player && !this.muted) {
+            try {
+              player.time = 0
+              player.play()
+            } catch {
+              // ignore
+            }
+          }
+        })
+        this.padPlayer = player
+        this.padPlayerScaleIdx = this.scaleIndex
+        player.play()
+        return
+      }
+
+      this.padPlayer.volume = MEDIA_PAD_GAIN * this._volume
       if (!this.padPlayer.playing) {
         this.padPlayer.play()
       }
@@ -289,6 +331,7 @@ export class AudioEngine {
 
   private playMediaOneShot(url: string, volume: number, maxDurationMs = 1800): void {
     if (!this.mediaMode || this.muted || !url) return
+    this.ensureMediaPadRunning()
     try {
       while (this.activeMediaVoices.length >= MAX_MEDIA_VOICES) {
         const oldest = this.activeMediaVoices.shift()!
@@ -339,6 +382,8 @@ export class AudioEngine {
         Sound.load(asset("../../assets/audio/launch_whoosh.wav")),
         Sound.load(asset("../../assets/audio/victory_chord.wav")),
         Sound.load(asset("../../assets/audio/ambient_pad.wav")),
+        Sound.load(asset("../../assets/audio/ambient_crystal.wav")),
+        Sound.load(asset("../../assets/audio/ambient_nebula.wav")),
       ])
 
       const pick = (i: number): Sound | null =>
@@ -349,8 +394,8 @@ export class AudioEngine {
       this.crystal = pick(2)
       this.launch = pick(3)
       this.victory = pick(4)
-      this.pad = pick(5)
-      this._ready = Boolean(this.bell || this.harp || this.crystal || this.pad)
+      this.pads = [pick(5), pick(6), pick(7)]
+      this._ready = Boolean(this.bell || this.harp || this.crystal || this.pads[0])
 
       this.applyLevels()
       this.ensurePadRunning()
@@ -360,14 +405,22 @@ export class AudioEngine {
   }
 
   private ensurePadRunning(): void {
-    if (!this._ready || !this.pad || !audio.supported || this.muted) return
-    if (this.padVoice && this.padVoice.playing) return
-    this.padVoice = audio.play(this.pad, {
+    if (!this._ready || !audio.supported || this.muted) return
+    const padSound = this.pads[this.scaleIndex] ?? this.pads[0]
+    if (!padSound) return
+
+    if (this.padVoice && this.padVoice.playing && this.padVoiceScaleIdx === this.scaleIndex) {
+      return
+    }
+    if (this.padVoice && this.padVoice.playing) {
+      this.padVoice.stop({ fade: 0.65 })
+    }
+    this.padVoiceScaleIdx = this.scaleIndex
+    this.padVoice = audio.play(padSound, {
       bus: "music",
       loop: true,
-      volume: 0.72,
-      pitch: this.scale.dronePitch,
-      fade: 1.0,
+      volume: 0.82,
+      fade: 0.9,
     })
   }
 
