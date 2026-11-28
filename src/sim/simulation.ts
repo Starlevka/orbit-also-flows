@@ -1609,10 +1609,8 @@ export class OrbitalSimulation {
 
     const customWells = this.wells.filter((w) => !w.fixed)
     if (customWells.length >= MAX_CUSTOM_WELLS) {
-      const oldest = customWells[0]
-      const idx = this.wells.indexOf(oldest)
-      if (idx >= 0) this.wells.splice(idx, 1)
-      oldest.root.destroy()
+      device.vibrate("tick")
+      return
     }
     this.wells.push(this.factory.createWell(this.worldRoot, x, z, 0.58 * this.targetArenaScale, false))
     this.triggerBurst(this.burstViolet, x, 0.1, z, 18)
@@ -1641,10 +1639,8 @@ export class OrbitalSimulation {
 
     const customReps = this.repulsors.filter((r) => !r.fixed)
     if (customReps.length >= MAX_CUSTOM_REPULSORS) {
-      const oldest = customReps[0]
-      const idx = this.repulsors.indexOf(oldest)
-      if (idx >= 0) this.repulsors.splice(idx, 1)
-      oldest.root.destroy()
+      device.vibrate("tick")
+      return
     }
     this.repulsors.push(this.factory.createRepulsor(this.worldRoot, x, z, 0.78, false))
     this.triggerBurst(this.burstCyan, x, 0.1, z, 18)
