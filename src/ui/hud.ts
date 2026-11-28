@@ -70,7 +70,6 @@ export function createHud(sim: OrbitalSimulation): UIWidget[] {
 
   const modeSwitch = UIRow(modePuzzleBtn, modeSandboxBtn).style({
     backgroundColor: GLASS_BG,
-    backdropBlur: 18,
     borderWidth: 1,
     borderColor: GLASS_BORDER,
     borderRadius: 18,
@@ -87,7 +86,6 @@ export function createHud(sim: OrbitalSimulation): UIWidget[] {
       paddingHorizontal: 8,
       borderRadius: 17,
       backgroundColor: GLASS_BG,
-      backdropBlur: 18,
       borderWidth: 1,
       borderColor: GLASS_BORDER,
       alignItems: "center",
@@ -121,7 +119,6 @@ export function createHud(sim: OrbitalSimulation): UIWidget[] {
       paddingVertical: 6,
       borderRadius: 16,
       backgroundColor: GLASS_BG,
-      backdropBlur: 18,
       borderWidth: 1,
       borderColor: GLASS_BORDER,
       pointerEvents: "all",
@@ -158,7 +155,6 @@ export function createHud(sim: OrbitalSimulation): UIWidget[] {
       paddingVertical: 6,
       borderRadius: 16,
       backgroundColor: GLASS_BG,
-      backdropBlur: 18,
       borderWidth: 1,
       borderColor: GLASS_BORDER,
       pointerEvents: "all",
@@ -392,7 +388,6 @@ export function createHud(sim: OrbitalSimulation): UIWidget[] {
     maxWidth: 440,
     alignSelf: "center",
     backgroundColor: GLASS_BG,
-    backdropBlur: 20,
     borderWidth: 1,
     borderColor: GLASS_BORDER,
     borderRadius: 20,
@@ -519,8 +514,16 @@ export function createHud(sim: OrbitalSimulation): UIWidget[] {
   device.addEventListener("resize", applyResponsiveLayout)
   applyResponsiveLayout()
 
-  // Reactive HUD state sync
+  // Reactive HUD state sync (diffed to avoid redundant native UI writes on every note)
+  let lastLang = ""
   let lastMode = ""
+  let lastTool = ""
+  let lastSpeed = ""
+  let lastGyro: boolean | null = null
+  let lastMuted: boolean | null = null
+  let lastWells = -1
+  let lastReps = -1
+  let lastAchCount = -1
 
   const localizedScaleName = (idx: number, lang: SimState["lang"]): string => {
     const str = DICT[lang]
@@ -533,21 +536,46 @@ export function createHud(sim: OrbitalSimulation): UIWidget[] {
     applyResponsiveLayout()
     const str = DICT[s.lang]
 
-    welcomeModal.syncLang(str)
-    mapModal.syncLang(str)
-    achievementsModal.syncLang(str)
-    victoryModal.syncLang(str)
-    settingsModal.syncState(s, str)
+    const langChanged = lastLang !== s.lang
+    if (langChanged) {
+      lastLang = s.lang
+      welcomeModal.syncLang(str)
+      mapModal.syncLang(str)
+      achievementsModal.syncLang(str)
+      victoryModal.syncLang(str)
+      modePuzzleText.text = str.modeLevels
+      modeSandboxText.text = str.modeSandbox
+      toolLabels[0].text = str.toolLaunch
+      toolLabels[3].text = str.toolCamera
+      chordLabel.text = str.chordBurst
+      lastWells = -1
+      lastReps = -1
+    }
 
-    modePuzzleText.text = str.modeLevels
-    modeSandboxText.text = str.modeSandbox
-    toolLabels[0].text = str.toolLaunch
-    toolLabels[1].text =
-      s.customWellsCount > 0 ? `${str.toolWell} ${s.customWellsCount}/2` : str.toolWell
-    toolLabels[2].text =
-      s.customRepulsorsCount > 0 ? `${str.toolRepulsor} ${s.customRepulsorsCount}/2` : str.toolRepulsor
-    toolLabels[3].text = str.toolCamera
-    chordLabel.text = str.chordBurst
+    if (
+      langChanged ||
+      lastMuted !== s.muted ||
+      lastSpeed !== s.speedMode ||
+      lastAchCount !== s.unlockedAchievements.length ||
+      settingsModal.widget.isShown
+    ) {
+      lastMuted = s.muted
+      lastAchCount = s.unlockedAchievements.length
+      settingsModal.syncState(s, str)
+    }
+
+    if (lastWells !== s.customWellsCount) {
+      lastWells = s.customWellsCount
+      toolLabels[1].text =
+        s.customWellsCount > 0 ? `${str.toolWell} ${s.customWellsCount}/2` : str.toolWell
+    }
+    if (lastReps !== s.customRepulsorsCount) {
+      lastReps = s.customRepulsorsCount
+      toolLabels[2].text =
+        s.customRepulsorsCount > 0
+          ? `${str.toolRepulsor} ${s.customRepulsorsCount}/2`
+          : str.toolRepulsor
+    }
 
     if (lastMode !== s.mode) {
       lastMode = s.mode
@@ -558,20 +586,30 @@ export function createHud(sim: OrbitalSimulation): UIWidget[] {
       sandboxActionsRow.style({ display: s.mode === "sandbox" ? "flex" : "none" })
     }
 
-    for (const spec of toolSpecs) {
-      toolButtons[spec.id].class.active = s.tool === spec.id
+    if (lastTool !== s.tool) {
+      lastTool = s.tool
+      for (const spec of toolSpecs) {
+        toolButtons[spec.id].class.active = s.tool === spec.id
+      }
     }
 
-    gyroCtrl.btn.class.active = s.gyroEnabled
-    timeBtn.class.active = s.speedMode === "paused" || s.speedMode === "fast"
-    timeLabel.text =
-      s.speedMode === "paused"
-        ? "❚❚"
-        : s.speedMode === "slow"
-          ? "0.7×"
-          : s.speedMode === "fast"
-            ? "1.5×"
-            : "1×"
+    if (lastGyro !== s.gyroEnabled) {
+      lastGyro = s.gyroEnabled
+      gyroCtrl.btn.class.active = s.gyroEnabled
+    }
+
+    if (lastSpeed !== s.speedMode) {
+      lastSpeed = s.speedMode
+      timeBtn.class.active = s.speedMode === "paused" || s.speedMode === "fast"
+      timeLabel.text =
+        s.speedMode === "paused"
+          ? "❚❚"
+          : s.speedMode === "slow"
+            ? "0.7×"
+            : s.speedMode === "fast"
+              ? "1.5×"
+              : "1×"
+    }
 
     const scaleText = localizedScaleName(s.scaleIdx, s.lang)
 

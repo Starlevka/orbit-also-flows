@@ -3,7 +3,7 @@
 import { AchievementTracker, type AchievementDef, type AchievementId } from "../core/achievements"
 import { AudioEngine } from "../core/audioEngine"
 import { DICT, loadSavedLang, saveLang, type Lang, type Strings } from "../core/i18n"
-import { loadProgress, saveProgress } from "../core/progress"
+import { hasSeenWelcome, loadProgress, saveProgress } from "../core/progress"
 import {
   LEVELS,
   SANDBOX_PRESETS,
@@ -52,6 +52,7 @@ export class OrbitalSimulation {
 
   private readonly backdrop: CosmicBackdrop
   private readonly factory: EntityFactory
+  private readonly isMobile: boolean
 
   private lang: Lang
   private mode: AppMode = "puzzle"
@@ -150,30 +151,44 @@ export class OrbitalSimulation {
     this.seenTips = saved.seenTips
 
     const isMobile = device.platform === "android" || device.platform === "ios"
+    this.isMobile = isMobile
     this.scene = new Scene({
       skybox: COSMIC_THEMES[0].skybox,
       environmentIntensity: 14000,
       exposureCompensation: 0.75,
-      antialias: isMobile ? 2 : 4,
-      postProcessing: {
-        toneMapping: "aces",
-        contrast: 1.08,
-        vibrance: 1.18,
-        saturation: 1.06,
-        bloom: {
-          intensity: 0.36,
-          threshold: true,
-          levels: isMobile ? 5 : 7,
-          quality: isMobile ? "low" : "medium",
-          lensFlare: true,
-        },
-        vignette: {
-          midPoint: 0.42,
-          roundness: 0.52,
-          feather: 0.68,
-          color: "#02030a",
-        },
-      },
+      antialias: isMobile ? false : 4,
+      postProcessing: isMobile
+        ? {
+            toneMapping: "aces",
+            contrast: 1.06,
+            vibrance: 1.14,
+            bloom: {
+              intensity: 0.28,
+              threshold: true,
+              levels: 3,
+              quality: "low",
+              lensFlare: false,
+            },
+          }
+        : {
+            toneMapping: "aces",
+            contrast: 1.08,
+            vibrance: 1.18,
+            saturation: 1.06,
+            bloom: {
+              intensity: 0.36,
+              threshold: true,
+              levels: 7,
+              quality: "medium",
+              lensFlare: true,
+            },
+            vignette: {
+              midPoint: 0.42,
+              roundness: 0.52,
+              feather: 0.68,
+              color: "#02030a",
+            },
+          },
     })
 
     const keySun = Light.sun({
@@ -189,8 +204,8 @@ export class OrbitalSimulation {
     this.scene.camera.far = 220
     this.updateCameraTransform(1)
 
-    this.factory = new EntityFactory()
-    this.backdrop = new CosmicBackdrop(this.scene)
+    this.factory = new EntityFactory(isMobile)
+    this.backdrop = new CosmicBackdrop(this.scene, isMobile)
 
     this.worldRoot = new Node()
     this.scene.add(this.worldRoot)
@@ -200,11 +215,11 @@ export class OrbitalSimulation {
     this.burstViolet = this.factory.createBurstEmitter("#c07bff", 3.2)
     this.scene.add(this.burstGold, this.burstCyan, this.burstViolet)
 
-    this.shockwaves = this.factory.createShockwavePool(this.scene, 6)
+    this.shockwaves = this.factory.createShockwavePool(this.scene, isMobile ? 4 : 6)
 
     const ambientDust = new Particles({
-      maxParticles: 110,
-      rate: 12,
+      maxParticles: isMobile ? 36 : 110,
+      rate: isMobile ? 5 : 12,
       space: "world",
       blend: "add",
       emissive: 1.9,
@@ -298,7 +313,7 @@ export class OrbitalSimulation {
   }
 
   start(): void {
-    this.loadLevel(this.maxUnlockedLevelIndex, true)
+    this.loadLevel(this.maxUnlockedLevelIndex, !hasSeenWelcome())
     this.loopId = setLoop((dt) => this.step(dt))
   }
 
@@ -1118,7 +1133,7 @@ export class OrbitalSimulation {
     let stateChanged = false
     const escapeDist = 25 * this.targetArenaScale
     const field = this.gravityField
-    const subSteps = 4
+    const subSteps = this.isMobile ? 3 : 4
     const subDt = simDt / subSteps
     const toRemove: PlanetBody[] = []
 
@@ -1460,6 +1475,7 @@ export class OrbitalSimulation {
 
   private bindTouchControls(): void {
     this.scene.addEventListener("touchstart", (ev) => {
+      void this.audio.init()
       const pid = ev.pointerId
       this.activePointers.set(pid, { x: ev.clientX, y: ev.clientY })
 

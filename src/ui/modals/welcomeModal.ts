@@ -1,6 +1,7 @@
 // Welcome modal
 
 import type { Strings } from "../../core/i18n"
+import { hasSeenWelcome, markWelcomeSeen } from "../../core/progress"
 import type { OrbitalSimulation } from "../../sim/simulation"
 import { GLASS_BORDER, GOLD_ACCENT, type TextFactory } from "../theme"
 
@@ -57,6 +58,8 @@ export function createWelcomeModal(
     })
     .named("btn-start")
     .onClick(() => {
+      markWelcomeSeen()
+      void sim.audio.init()
       closeAllModals()
       sim.loadLevel(sim.maxUnlockedLevelIndex, false)
       device.vibrate("medium")
@@ -82,11 +85,14 @@ export function createWelcomeModal(
     })
     .named("btn-start-sandbox")
     .onClick(() => {
+      markWelcomeSeen()
+      void sim.audio.init()
       closeAllModals()
       sim.loadSandboxPreset(0)
       device.vibrate("light")
     })
 
+  const skipWelcome = hasSeenWelcome()
   const widget = UIWidget(
     UIColumn(
       welcomeKicker,
@@ -96,8 +102,7 @@ export function createWelcomeModal(
     ).style({
       width: "100%",
       maxWidth: 332,
-      backgroundColor: "rgba(9, 13, 32, 0.88)",
-      backdropBlur: 24,
+      backgroundColor: "rgba(9, 13, 32, 0.94)",
       borderWidth: 1,
       borderColor: "rgba(140, 195, 255, 0.34)",
       borderRadius: 24,
@@ -107,6 +112,7 @@ export function createWelcomeModal(
     }),
   )
     .style({
+      display: skipWelcome ? "none" : "flex",
       left: 20,
       right: 20,
       alignItems: "center",

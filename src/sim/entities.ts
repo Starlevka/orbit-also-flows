@@ -30,16 +30,19 @@ export class EntityFactory {
   readonly haloLitMat: Material
   readonly edgeDormantMat: Material
   readonly edgeLitMat: Material
+  private readonly isMobile: boolean
 
-  constructor() {
+  constructor(isMobile = false) {
+    this.isMobile = isMobile
+    const segT = isMobile ? 22 : 32
     this.crystalGeo = createCrystalGeometry(0.44, 0.92, 6)
-    this.crystalHaloGeo = createTorusGeometry(0.72, 0.026, 32, 8)
-    this.shockwaveGeo = createTorusGeometry(1.0, 0.045, 36, 8)
-    this.wellRingGeo = createTorusGeometry(1.05, 0.032, 32, 8)
-    this.repulsorRingGeo = createTorusGeometry(0.88, 0.045, 30, 8)
-    this.starRingGeo = createTorusGeometry(1.48, 0.03, 40, 8)
-    this.planetRingGeo = createTorusGeometry(0.56, 0.026, 26, 6)
-    this.portalRingGeo = createTorusGeometry(0.9, 0.055, 32, 8)
+    this.crystalHaloGeo = createTorusGeometry(0.72, 0.026, segT, 6)
+    this.shockwaveGeo = createTorusGeometry(1.0, 0.045, isMobile ? 24 : 36, 6)
+    this.wellRingGeo = createTorusGeometry(1.05, 0.032, segT, 6)
+    this.repulsorRingGeo = createTorusGeometry(0.88, 0.045, segT, 6)
+    this.starRingGeo = createTorusGeometry(1.48, 0.03, isMobile ? 28 : 40, 6)
+    this.planetRingGeo = createTorusGeometry(0.56, 0.026, isMobile ? 18 : 26, 6)
+    this.portalRingGeo = createTorusGeometry(0.9, 0.055, segT, 6)
     this.beamGeo = Geometry.box([1, 1, 1])
 
     this.crystalDormantMat = Material.lit({
@@ -82,7 +85,7 @@ export class EntityFactory {
 
   createBurstEmitter(colorHex: string, emissive: number): Particles {
     return new Particles({
-      maxParticles: 360,
+      maxParticles: this.isMobile ? 120 : 360,
       rate: 0,
       space: "world",
       blend: "add",
@@ -169,8 +172,8 @@ export class EntityFactory {
     root.add(ringB)
 
     const wind = new Particles({
-      maxParticles: 48,
-      rate: 8,
+      maxParticles: this.isMobile ? 16 : 48,
+      rate: this.isMobile ? 4 : 8,
       space: "world",
       blend: "add",
       emissive: 2.3,
@@ -457,11 +460,11 @@ export class EntityFactory {
     }
 
     const trail = new Trail({
-      time: 2.4,
+      time: this.isMobile ? 1.85 : 2.4,
       width: curve(0.24).to(0.01),
-      minDistance: 0.09,
-      maxPoints: 148,
-      smooth: true,
+      minDistance: this.isMobile ? 0.16 : 0.09,
+      maxPoints: this.isMobile ? 64 : 148,
+      smooth: !this.isMobile,
       blend: "add",
       emissive: 2.35,
       color: colorCurve(hex).from("#ffffff").to(hex),

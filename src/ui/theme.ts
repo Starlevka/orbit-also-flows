@@ -1,7 +1,7 @@
 // Shared HUD colors, DPI text registry, icon buttons, and secret star SVG
 
-export const GLASS_BG = "rgba(10, 15, 36, 0.78)"
-export const GLASS_BORDER = "rgba(130, 175, 255, 0.26)"
+export const GLASS_BG = "rgba(10, 15, 36, 0.88)"
+export const GLASS_BORDER = "rgba(130, 175, 255, 0.28)"
 export const ACCENT_ACTIVE = "rgba(72, 148, 255, 0.88)"
 export const GOLD_ACCENT = "#ffd977"
 export const STAR_UNEARNED = "#485574"
@@ -69,7 +69,6 @@ export function makeIconBtn(name: string, iconSrc: SvgSource, onPress: () => voi
       height: 34,
       borderRadius: 17,
       backgroundColor: GLASS_BG,
-      backdropBlur: 18,
       borderWidth: 1,
       borderColor: GLASS_BORDER,
       alignItems: "center",

@@ -5,6 +5,8 @@ import { createHud } from "./src/ui/hud"
 app.setKeepAwake(true)
 
 const audioEngine = new AudioEngine()
+void audioEngine.init()
+
 const sim = new OrbitalSimulation(audioEngine)
 const hudWidgets = createHud(sim)
 

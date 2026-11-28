@@ -3,6 +3,7 @@
 const STORAGE_STARS = "orbit_flows_stars_v3"
 const STORAGE_SECRETS = "orbit_flows_sec_stars_v3"
 const STORAGE_TIPS = "orbit_flows_tips_v1"
+const STORAGE_WELCOMED = "orbit_flows_welcomed_v1"
 
 export interface SavedProgress {
   starsByLevel: Record<number, number>
@@ -65,6 +66,25 @@ export function saveProgress(progress: SavedProgress): void {
     localStorage.setItem(STORAGE_STARS, JSON.stringify(progress.starsByLevel))
     localStorage.setItem(STORAGE_SECRETS, JSON.stringify(progress.secretStars))
     localStorage.setItem(STORAGE_TIPS, JSON.stringify(Array.from(progress.seenTips)))
+  } catch {
+    // ignore
+  }
+}
+
+export function hasSeenWelcome(): boolean {
+  try {
+    if (localStorage.getItem(STORAGE_WELCOMED) === "1") return true
+    const raw = localStorage.getItem(STORAGE_STARS)
+    if (raw && raw !== "{}") return true
+  } catch {
+    // ignore
+  }
+  return false
+}
+
+export function markWelcomeSeen(): void {
+  try {
+    localStorage.setItem(STORAGE_WELCOMED, "1")
   } catch {
     // ignore
   }

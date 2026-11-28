@@ -127,8 +127,7 @@ export function createVictoryModal(
     ).style({
       width: "100%",
       maxWidth: 334,
-      backgroundColor: "rgba(10, 14, 34, 0.94)",
-      backdropBlur: 24,
+      backgroundColor: "rgba(10, 14, 34, 0.96)",
       borderWidth: 1,
       borderColor: "rgba(255, 217, 119, 0.45)",
       borderRadius: 24,

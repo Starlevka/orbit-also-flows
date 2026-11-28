@@ -271,8 +271,7 @@ export function createSettingsModal(
     UIColumn(settingsHeading, scrollBody, closeSettingsBtn).style({
       width: "100%",
       maxWidth: 344,
-      backgroundColor: "rgba(9, 13, 32, 0.95)",
-      backdropBlur: 24,
+      backgroundColor: "rgba(9, 13, 32, 0.96)",
       borderWidth: 1,
       borderColor: GLASS_BORDER,
       borderRadius: 22,
