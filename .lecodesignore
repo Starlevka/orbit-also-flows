@@ -1,0 +1,17 @@
+# Files matched here are NOT pushed to LeCodes.
+# Only untracked files are affected — assets already in the project stay tracked
+# even if they match a pattern. Built-in defaults (node_modules, _*, *.log, .artifacts)
+# always apply.
+
+# Render / preview outputs (the default `lecodes render --png` target)
+screenshot.png
+shots/
+.dump-*.json
+
+# GitHub repository docs & metadata (keep LeStore bundle lean)
+docs/
+LICENSE
+README.md
+
+# Design-board comments live on the platform
+design/comments/

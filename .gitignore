@@ -1,0 +1,18 @@
+# LeCodes per-checkout state: generated IDE types + this machine's sync cursor
+# (.lecodes/manifest.json). Regenerate with `lecodes update` / re-attach with `lecodes link`.
+.lecodes/
+
+# Local environment secrets and editor settings
+.env
+.env.*
+.claude/
+
+# Render / preview outputs and test artifacts
+screenshot.png
+shots/
+.dump-*.json
+tests/.artifacts/
+tests/.shots/
+
+node_modules/
+dist/
