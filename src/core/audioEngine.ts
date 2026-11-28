@@ -1,4 +1,4 @@
-// Spatial stereo audio engine with reverb, voice limits, and overlap control
+// Spatial stereo audio engine with reverb, volume persistence, and overlap control
 
 import { COSMIC_SCALES, scaleNoteName, scalePitch, type CosmicScale } from "./scales"
 
@@ -90,12 +90,14 @@ export class AudioEngine {
   private applyBusLevels(): void {
     if (!audio.supported) return
     const isSilent = this._muted || this._volume <= 0.005
+    audio.master.muted = false
+    audio.master.volume = 1.0
     const sfx = audio.bus("sfx")
     const music = audio.bus("music")
     sfx.muted = isSilent
     music.muted = isSilent
-    sfx.volume = 0.9 * this._volume
-    music.volume = 0.22 * this._volume
+    sfx.volume = 1.0 * this._volume
+    music.volume = 0.32 * this._volume
   }
 
   toggleMute(): boolean {
@@ -103,10 +105,10 @@ export class AudioEngine {
     return this._muted
   }
 
-  stopSfx(fade = 0.12): void {
-    if (!audio.supported) return
+  stopSfx(fade = 0.1): void {
+    if (!audio.supported || !this._ready) return
     if (this.victoryVoice && this.victoryVoice.playing) {
-      this.victoryVoice.stop({ fade: Math.min(0.1, fade) })
+      this.victoryVoice.stop({ fade: Math.min(0.08, fade) })
       this.victoryVoice = null
     }
     audio.bus("sfx").stopAll(fade)
@@ -114,6 +116,7 @@ export class AudioEngine {
 
   init(): Promise<void> {
     if (this._ready) {
+      this.applyBusLevels()
       this.ensurePadRunning()
       return Promise.resolve()
     }
@@ -128,35 +131,34 @@ export class AudioEngine {
 
   private async loadAll(): Promise<void> {
     try {
-      const isMobile = device.platform === "android" || device.platform === "ios"
+      audio.master.muted = false
+      audio.master.volume = 1.0
+
       const sfx = audio.bus("sfx")
-      sfx.volume = 0.9
-      sfx.reverb = isMobile
-        ? { roomSize: 0.65, damping: 0.42, width: 0.85, mix: 0.24, preDelay: 0.02 }
-        : { roomSize: 0.78, damping: 0.36, width: 0.9, mix: 0.32, preDelay: 0.025 }
-      if (!isMobile) {
-        sfx.echo = { delay: 0.34, decay: 0.34, mix: 0.18 }
-      }
+      sfx.reverb = "room"
 
       const music = audio.bus("music")
-      music.volume = 0.22
       music.reverb = "hall"
 
-      const [bell, harp, crystal, launch, victory, pad] = await Promise.all([
+      const settled = await Promise.allSettled([
         Sound.load(asset("../../assets/audio/chime_bell.wav")),
         Sound.load(asset("../../assets/audio/harp_pluck.wav")),
         Sound.load(asset("../../assets/audio/crystal_ring.wav")),
         Sound.load(asset("../../assets/audio/launch_whoosh.wav")),
-        Sound.load(asset("../../assets/audio/victory_chord.wav"), { stereo: true }),
-        Sound.load(asset("../../assets/audio/ambient_pad.wav"), { stereo: true }),
+        Sound.load(asset("../../assets/audio/victory_chord.wav")),
+        Sound.load(asset("../../assets/audio/ambient_pad.wav")),
       ])
-      this.bell = bell
-      this.harp = harp
-      this.crystal = crystal
-      this.launch = launch
-      this.victory = victory
-      this.pad = pad
-      this._ready = true
+
+      const pick = (i: number): Sound | null =>
+        settled[i].status === "fulfilled" ? settled[i].value : null
+
+      this.bell = pick(0)
+      this.harp = pick(1)
+      this.crystal = pick(2)
+      this.launch = pick(3)
+      this.victory = pick(4)
+      this.pad = pick(5)
+      this._ready = Boolean(this.bell || this.harp || this.crystal || this.pad)
 
       this.applyBusLevels()
       this.ensurePadRunning()
@@ -166,25 +168,25 @@ export class AudioEngine {
   }
 
   private ensurePadRunning(): void {
-    if (!this._ready || !this.pad || !audio.supported) return
+    if (!this._ready || !this.pad || !audio.supported || this.muted) return
     if (this.padVoice && this.padVoice.playing) return
     this.padVoice = audio.play(this.pad, {
       bus: "music",
       loop: true,
       volume: 0.72,
       pitch: this.scale.dronePitch,
-      fade: 1.4,
+      fade: 1.0,
     })
   }
 
   private panFromPos(pos: [number, number, number]): number {
-    return Math.max(-0.78, Math.min(0.78, pos[0] / 11))
+    return Math.max(-0.75, Math.min(0.75, pos[0] / 11))
   }
 
   playLaunch(powerNorm: number, pos: [number, number, number]): string {
     const noteIdx = 2 + Math.floor(powerNorm * 6)
     const label = scaleNoteName(this.scale, noteIdx)
-    if (this._muted || !this._ready || !audio.supported) return label
+    if (this.muted || !this._ready || !audio.supported) return label
     const now = Date.now()
     if (now - this.lastLaunchAt < 80) return label
     this.lastLaunchAt = now
@@ -193,7 +195,7 @@ export class AudioEngine {
       audio.play(this.launch, {
         bus: "sfx",
         pan,
-        volume: 0.34 + powerNorm * 0.2,
+        volume: 0.42 + powerNorm * 0.24,
         pitch: 0.85 + powerNorm * 0.45,
       })
     }
@@ -201,7 +203,7 @@ export class AudioEngine {
       audio.play(this.harp, {
         bus: "sfx",
         pan,
-        volume: 0.28,
+        volume: 0.36,
         pitch: scalePitch(this.scale, noteIdx),
       })
     }
@@ -210,7 +212,7 @@ export class AudioEngine {
 
   playCrystal(noteIdx: number, pos: [number, number, number], firstLit: boolean): string {
     const label = scaleNoteName(this.scale, noteIdx + 2)
-    if (this._muted || !this._ready || !audio.supported || !this.crystal) return label
+    if (this.muted || !this._ready || !audio.supported || !this.crystal) return label
     const now = Date.now()
     if (!firstLit && now - this.lastCrystalAt < 105) return label
     this.lastCrystalAt = now
@@ -218,16 +220,16 @@ export class AudioEngine {
     audio.play(this.crystal, {
       bus: "sfx",
       pan: this.panFromPos(pos),
-      volume: firstLit ? 0.68 : 0.42,
+      volume: firstLit ? 0.76 : 0.48,
       pitch,
       priority: firstLit ? 4 : 2,
     })
     return label
   }
 
-  playHarp(noteIdx: number, pos: [number, number, number], volume = 0.48): string {
+  playHarp(noteIdx: number, pos: [number, number, number], volume = 0.56): string {
     const label = scaleNoteName(this.scale, noteIdx)
-    if (this._muted || !this._ready || !audio.supported || !this.harp) return label
+    if (this.muted || !this._ready || !audio.supported || !this.harp) return label
     const now = Date.now()
     if (now - this.lastHarpAt < 90) return label
     this.lastHarpAt = now
@@ -240,9 +242,9 @@ export class AudioEngine {
     return label
   }
 
-  playBell(noteIdx: number, pos: [number, number, number], volume = 0.42): string {
+  playBell(noteIdx: number, pos: [number, number, number], volume = 0.5): string {
     const label = scaleNoteName(this.scale, noteIdx)
-    if (this._muted || !this._ready || !audio.supported || !this.bell) return label
+    if (this.muted || !this._ready || !audio.supported || !this.bell) return label
     const now = Date.now()
     if (now - this.lastBellAt < 120) return label
     this.lastBellAt = now
@@ -256,13 +258,13 @@ export class AudioEngine {
   }
 
   playVictory(): void {
-    if (this._muted || !this._ready || !audio.supported || !this.victory) return
+    if (this.muted || !this._ready || !audio.supported || !this.victory) return
     if (this.victoryVoice && this.victoryVoice.playing) {
       this.victoryVoice.stop({ fade: 0.08 })
     }
     this.victoryVoice = audio.play(this.victory, {
       bus: "sfx",
-      volume: 0.44,
+      volume: 0.46,
       priority: 10,
       fade: 0.04,
     })

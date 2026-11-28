@@ -31,6 +31,7 @@ import {
   type AppMode,
   type ConstellationEdge,
   type CrystalBody,
+  type GraphicsQuality,
   type PatternStep,
   type PlanetBody,
   type PortalPairBody,
@@ -43,7 +44,9 @@ import {
   type WellBody,
 } from "./types"
 
-export type { AppMode, SimState, SpeedMode, ToolMode }
+export type { AppMode, GraphicsQuality, SimState, SpeedMode, ToolMode }
+
+const STORAGE_GFX = "orbit_flows_gfx_v1"
 
 export class OrbitalSimulation {
   readonly scene: Scene
@@ -61,6 +64,7 @@ export class OrbitalSimulation {
   private secretIndex: number | null = null
   private tool: ToolMode = "launch"
   private speedMode: SpeedMode = "normal"
+  private graphicsQuality: GraphicsQuality = "medium"
   private levelIndex = 0
   private currentLevel: LevelDef = LEVELS[0]
   private presetIndex = 0
@@ -106,6 +110,7 @@ export class OrbitalSimulation {
   private burstGold: Particles
   private burstCyan: Particles
   private burstViolet: Particles
+  private ambientDust: Particles
 
   // Slingshot aim indicator and trajectory dots
   private aimAnchor: Mesh
@@ -152,43 +157,17 @@ export class OrbitalSimulation {
 
     const isMobile = device.platform === "android" || device.platform === "ios"
     this.isMobile = isMobile
+    this.graphicsQuality = this.loadSavedGraphics(isMobile)
     this.scene = new Scene({
       skybox: COSMIC_THEMES[0].skybox,
       environmentIntensity: 14000,
       exposureCompensation: 0.75,
-      antialias: isMobile ? false : 4,
-      postProcessing: isMobile
-        ? {
-            toneMapping: "aces",
-            contrast: 1.06,
-            vibrance: 1.14,
-            bloom: {
-              intensity: 0.28,
-              threshold: true,
-              levels: 3,
-              quality: "low",
-              lensFlare: false,
-            },
-          }
-        : {
-            toneMapping: "aces",
-            contrast: 1.08,
-            vibrance: 1.18,
-            saturation: 1.06,
-            bloom: {
-              intensity: 0.36,
-              threshold: true,
-              levels: 7,
-              quality: "medium",
-              lensFlare: true,
-            },
-            vignette: {
-              midPoint: 0.42,
-              roundness: 0.52,
-              feather: 0.68,
-              color: "#02030a",
-            },
-          },
+      antialias: this.graphicsQuality === "high" ? 4 : false,
+      postProcessing: {
+        toneMapping: "aces",
+        contrast: 1.06,
+        vibrance: 1.14,
+      },
     })
 
     const keySun = Light.sun({
@@ -217,9 +196,9 @@ export class OrbitalSimulation {
 
     this.shockwaves = this.factory.createShockwavePool(this.scene, isMobile ? 4 : 6)
 
-    const ambientDust = new Particles({
+    this.ambientDust = new Particles({
       maxParticles: isMobile ? 36 : 110,
-      rate: isMobile ? 5 : 12,
+      rate: isMobile ? 4 : 12,
       space: "world",
       blend: "add",
       emissive: 1.9,
@@ -231,7 +210,8 @@ export class OrbitalSimulation {
       opacity: curve(0.55).fade(0.25, 0.35),
       color: colorCurve("#7ec8ff").from("#b088ff").to("#ffe194"),
     })
-    this.scene.add(ambientDust)
+    this.scene.add(this.ambientDust)
+    this.applyGraphicsQuality(this.graphicsQuality)
 
     this.aimAnchorMatCyan = Material.lit({
       color: "#ffffff",
@@ -346,13 +326,97 @@ export class OrbitalSimulation {
     for (const cb of this.bannerListeners) cb(title, subtitle)
   }
 
+  private loadSavedGraphics(isMobile: boolean): GraphicsQuality {
+    try {
+      const raw = localStorage.getItem(STORAGE_GFX)
+      if (raw === "low" || raw === "medium" || raw === "high") return raw
+    } catch {
+      // ignore
+    }
+    return isMobile ? "medium" : "high"
+  }
+
+  private applyGraphicsQuality(q: GraphicsQuality): void {
+    this.backdrop.setQuality(q)
+    if (q === "low") {
+      this.scene.setAntialias(false, 0.72)
+      this.scene.setDepthEffects(false)
+      this.scene.postProcessing.apply({
+        contrast: 1.04,
+        vibrance: 1.08,
+        bloom: false,
+        vignette: false,
+      })
+      this.ambientDust.rate = 0
+    } else if (q === "medium") {
+      this.scene.setAntialias(false, 0.86)
+      this.scene.setDepthEffects(false)
+      this.scene.postProcessing.apply({
+        contrast: 1.06,
+        vibrance: 1.14,
+        bloom: {
+          intensity: 0.26,
+          threshold: true,
+          levels: 3,
+          quality: "low",
+          lensFlare: false,
+        },
+        vignette: false,
+      })
+      this.ambientDust.rate = 4
+    } else {
+      this.scene.setAntialias(this.isMobile ? 2 : 4, 1.0)
+      this.scene.setDepthEffects(true)
+      this.scene.postProcessing.apply({
+        contrast: 1.08,
+        vibrance: 1.18,
+        saturation: 1.06,
+        bloom: {
+          intensity: 0.36,
+          threshold: true,
+          levels: this.isMobile ? 4 : 6,
+          quality: this.isMobile ? "low" : "medium",
+          lensFlare: !this.isMobile,
+        },
+        vignette: {
+          midPoint: 0.42,
+          roundness: 0.52,
+          feather: 0.68,
+          color: "#02030a",
+        },
+      })
+      this.ambientDust.rate = this.isMobile ? 7 : 12
+    }
+  }
+
+  setGraphicsQuality(q: GraphicsQuality): void {
+    if (this.graphicsQuality === q) return
+    this.graphicsQuality = q
+    try {
+      localStorage.setItem(STORAGE_GFX, q)
+    } catch {
+      // ignore
+    }
+    this.applyGraphicsQuality(q)
+    device.vibrate("selection")
+    this.emitState()
+  }
+
   private grantAchievement(id: AchievementId): void {
     const def: AchievementDef | null = this.achievements.unlock(id)
     if (!def) return
     const s = this.strings
     const title = this.achievements.getTitle(def, this.lang)
-    const kicker = def.secretIndex !== undefined ? s.secretUnlockedBanner : s.achievementUnlocked
-    this.pushBanner(kicker, title)
+    this.pushBanner(s.achievementUnlocked, title)
+    this.audio.playBell(8, [0, 0, 0], 0.5)
+    device.vibrate("success")
+    this.emitState()
+  }
+
+  private unlockSecretLevel(secretIndex: number): void {
+    if (!this.achievements.unlockSecret(secretIndex)) return
+    const s = this.strings
+    this.pushBanner(s.secretUnlockedBanner, `★ ${secretIndex + 1}`)
     this.audio.playBell(8, [0, 0, 0], 0.5)
     device.vibrate("success")
     this.emitState()
@@ -379,6 +443,7 @@ export class OrbitalSimulation {
       secretIndex: this.secretIndex,
       tool: this.tool,
       speedMode: this.speedMode,
+      graphicsQuality: this.graphicsQuality,
       levelIndex: this.levelIndex,
       maxUnlockedLevelIndex: this.maxUnlockedLevelIndex,
       levelNumber: level.number,
@@ -431,6 +496,10 @@ export class OrbitalSimulation {
     this.recentNotes.push(label)
     if (this.recentNotes.length > 3) this.recentNotes.shift()
 
+    if (this.combo >= 8) {
+      this.grantAchievement("harmonic_combo")
+    }
+
     if (
       this.mode === "puzzle" &&
       !this.endless &&
@@ -438,7 +507,7 @@ export class OrbitalSimulation {
       this.currentLevel.number === 30 &&
       this.combo >= 4
     ) {
-      this.grantAchievement("secret_30")
+      this.unlockSecretLevel(3)
     }
   }
 
@@ -1198,6 +1267,9 @@ export class OrbitalSimulation {
               stateChanged = true
               device.vibrate("medium")
               this.passedPortalInLevel = true
+              if (this.achievements.recordPortalJump() >= 10) {
+                this.grantAchievement("portal_jump_10")
+              }
               this.checkLevel45Secret()
               break
             }
@@ -1230,6 +1302,9 @@ export class OrbitalSimulation {
               this.triggerShockwave(r.x, r.z, [0.8, 3.4, 2.2], 2.5)
               device.vibrate("light")
               this.bouncedShieldInLevel = true
+              if (this.achievements.recordShieldBounce() >= 10) {
+                this.grantAchievement("shield_bounce_10")
+              }
               this.checkLevel45Secret()
             }
             p.x = r.x + nx * (r.radius + p.radius + 0.03)
@@ -1258,7 +1333,7 @@ export class OrbitalSimulation {
               this.currentLevel.number === 4
             ) {
               this.starDivesInLevel++
-              if (this.starDivesInLevel >= 2) this.grantAchievement("secret_4")
+              if (this.starDivesInLevel >= 2) this.unlockSecretLevel(0)
             }
             break
           } else if (dist < s.radius + 1.05 && p.starCooldown <= 0) {
@@ -1294,6 +1369,10 @@ export class OrbitalSimulation {
             c.halo.material = this.factory.haloLitMat
             this.igniteConnectedEdges()
             this.grantAchievement("first_note")
+            p.crystalsLitCount++
+            if (p.crystalsLitCount >= 3) {
+              this.grantAchievement("triple_hit")
+            }
           }
 
           if (!this.levelComplete) {
@@ -1340,7 +1419,7 @@ export class OrbitalSimulation {
             this.secretIndex === null &&
             this.currentLevel.number === 11
           ) {
-            this.grantAchievement("secret_11")
+            this.unlockSecretLevel(1)
           }
         }
       }
@@ -1368,7 +1447,7 @@ export class OrbitalSimulation {
       this.passedPortalInLevel &&
       this.bouncedShieldInLevel
     ) {
-      this.grantAchievement("secret_45")
+      this.unlockSecretLevel(4)
     }
   }
 
@@ -1391,14 +1470,15 @@ export class OrbitalSimulation {
     const earned = launches <= par ? 3 : launches <= par + 2 ? 2 : 1
     this.lastEarnedStars = earned
 
+    if (launches === 1) {
+      this.grantAchievement("one_shot")
+    }
+
     if (this.secretIndex !== null) {
       const prev = this.secretStars[this.secretIndex] ?? 0
       if (earned > prev) {
         this.secretStars[this.secretIndex] = earned
         this.persistProgress()
-      }
-      if ([0, 1, 2, 3, 4].every((i) => (this.secretStars[i] ?? 0) > 0)) {
-        this.grantAchievement("star_complete")
       }
       this.campaignFinale = false
     } else if (!this.endless) {
@@ -1407,7 +1487,13 @@ export class OrbitalSimulation {
         this.starsByLevel[this.levelIndex] = earned
         this.persistProgress()
       }
-      const threeStarCount = Object.values(this.starsByLevel).filter((v) => v >= 3).length
+      let totalStars = 0
+      let threeStarCount = 0
+      for (const v of Object.values(this.starsByLevel)) {
+        totalStars += v
+        if (v >= 3) threeStarCount++
+      }
+      if (totalStars >= 30) this.grantAchievement("star_collector")
       if (threeStarCount >= 10) this.grantAchievement("perfect_ear")
       if (Object.keys(this.starsByLevel).length >= LEVELS.length) {
         this.grantAchievement("endless_flow")
@@ -1663,7 +1749,7 @@ export class OrbitalSimulation {
       this.placedWellInLevel &&
       this.placedRepulsorInLevel
     ) {
-      this.grantAchievement("secret_27")
+      this.unlockSecretLevel(2)
     }
   }
 }

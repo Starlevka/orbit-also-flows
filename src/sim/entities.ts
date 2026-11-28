@@ -487,6 +487,7 @@ export class EntityFactory {
         conjunctionCooldown: 0.5,
         portalCooldown: 0.25,
         resumeTrailFrames: 0,
+        crystalsLitCount: 0,
         node,
         mesh,
         ring,

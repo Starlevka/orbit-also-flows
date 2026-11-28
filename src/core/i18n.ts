@@ -59,6 +59,10 @@ export interface Strings {
   speedNormal: string
   speedFast: string
   speedPause: string
+  graphicsLabel: string
+  graphicsLow: string
+  graphicsMedium: string
+  graphicsHigh: string
   languageLabel: string
   achievementsBtn: string
   aboutHeading: string
@@ -118,7 +122,7 @@ const RU: Strings = {
   secretStarTitle: "Тайная звезда",
   secretStarComplete: "Звезда собрана",
   endlessBtn: "Бесконечный поток ∞",
-  secretLockedHint: "Секрет спрятан на уровне",
+  secretLockedHint: "Тайна ещё скрыта",
   secretUnlockedBanner: "Открыт тайный уровень",
   close: "Закрыть",
   settingsTitle: "Настройки",
@@ -130,6 +134,10 @@ const RU: Strings = {
   speedNormal: "1×",
   speedFast: "1.5×",
   speedPause: "Пауза",
+  graphicsLabel: "Графика",
+  graphicsLow: "Низкая",
+  graphicsMedium: "Средняя",
+  graphicsHigh: "Высокая",
   languageLabel: "Язык",
   achievementsBtn: "Достижения",
   aboutHeading: "О игре",
@@ -189,7 +197,7 @@ const EN: Strings = {
   secretStarTitle: "Hidden Star",
   secretStarComplete: "Star complete",
   endlessBtn: "Endless flow ∞",
-  secretLockedHint: "Secret hides inside level",
+  secretLockedHint: "Secret not found yet",
   secretUnlockedBanner: "Secret level unlocked",
   close: "Close",
   settingsTitle: "Settings",
@@ -201,6 +209,10 @@ const EN: Strings = {
   speedNormal: "1×",
   speedFast: "1.5×",
   speedPause: "Pause",
+  graphicsLabel: "Graphics",
+  graphicsLow: "Low",
+  graphicsMedium: "Medium",
+  graphicsHigh: "High",
   languageLabel: "Language",
   achievementsBtn: "Achievements",
   aboutHeading: "About",

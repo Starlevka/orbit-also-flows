@@ -2,6 +2,7 @@
 
 import { createCompassCrossGeometry, createTorusGeometry } from "./geometry"
 import { COSMIC_THEMES } from "./themes"
+import type { GraphicsQuality } from "./types"
 
 export class CosmicBackdrop {
   private readonly scene: Scene
@@ -142,6 +143,13 @@ export class CosmicBackdrop {
     if (this.nebulaMats[0]) this.nebulaMats[0].color = th.nebulaA
     if (this.nebulaMats[1]) this.nebulaMats[1].color = th.nebulaB
     if (this.nebulaMats[2]) this.nebulaMats[2].color = th.nebulaC
+  }
+
+  setQuality(quality: GraphicsQuality): void {
+    const visibleCount = quality === "low" ? 1 : quality === "medium" ? 2 : 3
+    for (let i = 0; i < this.nebulaPlanes.length; i++) {
+      this.nebulaPlanes[i].visible = i < visibleCount
+    }
   }
 
   update(elapsed: number, arenaScale: number): void {

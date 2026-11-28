@@ -1,6 +1,5 @@
 // 7x7 Orbit Map (sequential unlock) and 5-pointed secret star
 
-import { SECRET_HOST_LEVELS } from "../../core/achievements"
 import { DICT, type Strings } from "../../core/i18n"
 import type { OrbitalSimulation, SimState } from "../../sim/simulation"
 import {
@@ -148,7 +147,7 @@ export function createMapModal(
       .onClick(() => {
         const st = sim.getState()
         if (!st.unlockedSecrets[idx]) {
-          toast(`${DICT[st.lang].secretLockedHint} ${SECRET_HOST_LEVELS[idx]}`)
+          device.vibrate("tick")
           return
         }
         closeAllModals()

@@ -1,15 +1,15 @@
-// Achievements and secret star triggers (levels 4, 11, 27, 30, 45)
+// Gameplay achievements (separate from hidden secret levels)
 
 import type { Lang } from "./i18n"
 
 export type AchievementId =
   | "first_note"
-  | "secret_4"
-  | "secret_11"
-  | "secret_27"
-  | "secret_30"
-  | "secret_45"
-  | "star_complete"
+  | "one_shot"
+  | "triple_hit"
+  | "shield_bounce_10"
+  | "portal_jump_10"
+  | "harmonic_combo"
+  | "star_collector"
   | "deep_space"
   | "perfect_ear"
   | "endless_flow"
@@ -20,13 +20,7 @@ export interface AchievementDef {
   ruDesc: string
   enTitle: string
   enDesc: string
-  /** 0..4 index of the secret star level unlocked by this achievement. */
-  secretIndex?: number
-  /** Host level number (4, 11, 27, 30, 45) where the secret action lives. */
-  hostLevelNumber?: number
 }
-
-export const SECRET_HOST_LEVELS = [4, 11, 27, 30, 45] as const
 
 export const ACHIEVEMENTS: AchievementDef[] = [
   {
@@ -37,56 +31,46 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     enDesc: "Light your first crystal",
   },
   {
-    id: "secret_4",
-    ruTitle: "Солнечный дайвер",
-    ruDesc: "На уровне 4 отправь две планеты прямо в звезду",
-    enTitle: "Sun Diver",
-    enDesc: "On level 4 dive two planets straight into the star",
-    secretIndex: 0,
-    hostLevelNumber: 4,
+    id: "one_shot",
+    ruTitle: "Одним броском",
+    ruDesc: "Пройди уровень за один запуск",
+    enTitle: "One Shot",
+    enDesc: "Clear a level in a single launch",
   },
   {
-    id: "secret_11",
-    ruTitle: "Двойное дыхание",
-    ruDesc: "На уровне 11 столкни две планеты в полёте",
-    enTitle: "Twin Breath",
-    enDesc: "On level 11 let two planets meet mid-flight",
-    secretIndex: 1,
-    hostLevelNumber: 11,
+    id: "triple_hit",
+    ruTitle: "Тройной резонанс",
+    ruDesc: "Зажги 3 кристалла одной планетой",
+    enTitle: "Triple Resonance",
+    enDesc: "Light 3 crystals with one planet",
   },
   {
-    id: "secret_27",
-    ruTitle: "Архитектор орбит",
-    ruDesc: "На уровне 27 поставь магнит и щит вместе",
-    enTitle: "Orbit Maker",
-    enDesc: "On level 27 place both a well and a shield",
-    secretIndex: 2,
-    hostLevelNumber: 27,
+    id: "shield_bounce_10",
+    ruTitle: "Звонкий рикошет",
+    ruDesc: "Соверши 10 отскоков от щитов",
+    enTitle: "Bright Ricochet",
+    enDesc: "Bounce off shields 10 times",
   },
   {
-    id: "secret_30",
-    ruTitle: "Живая мелодия",
-    ruDesc: "На уровне 30 собери серию из 4 нот подряд",
-    enTitle: "Living Melody",
-    enDesc: "On level 30 chain 4 notes in one flow",
-    secretIndex: 3,
-    hostLevelNumber: 30,
+    id: "portal_jump_10",
+    ruTitle: "Сквозь пространство",
+    ruDesc: "Пройди через порталы 10 раз",
+    enTitle: "Space Jumper",
+    enDesc: "Pass through portals 10 times",
   },
   {
-    id: "secret_45",
-    ruTitle: "Сквозь зеркало",
-    ruDesc: "На уровне 45 пройди через портал и отскочи от щита",
-    enTitle: "Through the Mirror",
-    enDesc: "On level 45 pass a portal and bounce off a shield",
-    secretIndex: 4,
-    hostLevelNumber: 45,
+    id: "harmonic_combo",
+    ruTitle: "Живой поток",
+    ruDesc: "Собери серию из 8 нот подряд",
+    enTitle: "Living Flow",
+    enDesc: "Chain 8 notes in a row",
   },
   {
-    id: "star_complete",
-    ruTitle: "Тайная звезда",
-    ruDesc: "Открой и пройди все 5 секретных уровней",
-    enTitle: "Hidden Star",
-    enDesc: "Unlock and clear all 5 secret levels",
+    id: "star_collector",
+    ruTitle: "Ловец звёзд",
+    ruDesc: "Собери 30 звёзд в кампании",
+    enTitle: "Star Collector",
+    enDesc: "Collect 30 stars across levels",
   },
   {
     id: "deep_space",
@@ -98,23 +82,32 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: "perfect_ear",
     ruTitle: "Чистый слух",
-    ruDesc: "Собери 3 звезды на десяти уровнях",
+    ruDesc: "Пройди 10 уровней на 3 звезды",
     enTitle: "Perfect Ear",
-    enDesc: "Earn 3 stars on ten levels",
+    enDesc: "Earn 3 stars on 10 levels",
   },
   {
     id: "endless_flow",
-    ruTitle: "Поток вечности",
-    ruDesc: "Заверши все 49 уровней",
-    enTitle: "Endless Flow",
+    ruTitle: "Мастер орбит",
+    ruDesc: "Пройди все 49 уровней",
+    enTitle: "Orbit Master",
     enDesc: "Complete all 49 levels",
   },
 ]
 
-const STORAGE_ACH = "orbit_flows_ach_v2"
+const STORAGE_ACH = "orbit_flows_ach_v4"
+const STORAGE_SECRETS_UNLOCKED = "orbit_flows_sec_unlock_v2"
+const STORAGE_STATS = "orbit_flows_stats_v1"
+
+export interface LifetimeStats {
+  shieldBounces: number
+  portalJumps: number
+}
 
 export class AchievementTracker {
   private unlocked = new Set<AchievementId>()
+  private unlockedSecrets = new Set<number>()
+  private stats: LifetimeStats = { shieldBounces: 0, portalJumps: 0 }
 
   constructor() {
     this.load()
@@ -123,11 +116,29 @@ export class AchievementTracker {
   private load(): void {
     try {
       const raw = localStorage.getItem(STORAGE_ACH)
-      if (!raw) return
-      const arr = JSON.parse(raw)
-      if (Array.isArray(arr)) {
-        for (const id of arr) {
-          if (typeof id === "string") this.unlocked.add(id as AchievementId)
+      if (raw) {
+        const arr = JSON.parse(raw)
+        if (Array.isArray(arr)) {
+          for (const id of arr) {
+            if (typeof id === "string") this.unlocked.add(id as AchievementId)
+          }
+        }
+      }
+      const rawSec = localStorage.getItem(STORAGE_SECRETS_UNLOCKED)
+      if (rawSec) {
+        const arr = JSON.parse(rawSec)
+        if (Array.isArray(arr)) {
+          for (const idx of arr) {
+            if (Number.isInteger(idx) && idx >= 0 && idx < 5) this.unlockedSecrets.add(idx)
+          }
+        }
+      }
+      const rawStats = localStorage.getItem(STORAGE_STATS)
+      if (rawStats) {
+        const obj = JSON.parse(rawStats)
+        if (obj && typeof obj === "object") {
+          if (typeof obj.shieldBounces === "number") this.stats.shieldBounces = obj.shieldBounces
+          if (typeof obj.portalJumps === "number") this.stats.portalJumps = obj.portalJumps
         }
       }
     } catch {
@@ -138,26 +149,47 @@ export class AchievementTracker {
   private save(): void {
     try {
       localStorage.setItem(STORAGE_ACH, JSON.stringify(Array.from(this.unlocked)))
+      localStorage.setItem(STORAGE_SECRETS_UNLOCKED, JSON.stringify(Array.from(this.unlockedSecrets)))
+      localStorage.setItem(STORAGE_STATS, JSON.stringify(this.stats))
     } catch {
       // ignore
     }
   }
 
-  has(id: AchievementId): boolean {
+  isUnlocked(id: AchievementId): boolean {
     return this.unlocked.has(id)
   }
 
   unlock(id: AchievementId): AchievementDef | null {
     if (this.unlocked.has(id)) return null
+    const def = ACHIEVEMENTS.find((a) => a.id === id)
+    if (!def) return null
     this.unlocked.add(id)
     this.save()
-    return ACHIEVEMENTS.find((a) => a.id === id) ?? null
+    return def
   }
 
-  isSecretUnlocked(secretIdx: number): boolean {
-    const def = ACHIEVEMENTS.find((a) => a.secretIndex === secretIdx)
-    if (!def) return false
-    return this.unlocked.has(def.id)
+  isSecretUnlocked(secretIndex: number): boolean {
+    return this.unlockedSecrets.has(secretIndex)
+  }
+
+  unlockSecret(secretIndex: number): boolean {
+    if (secretIndex < 0 || secretIndex > 4 || this.unlockedSecrets.has(secretIndex)) return false
+    this.unlockedSecrets.add(secretIndex)
+    this.save()
+    return true
+  }
+
+  recordShieldBounce(): number {
+    this.stats.shieldBounces++
+    this.save()
+    return this.stats.shieldBounces
+  }
+
+  recordPortalJump(): number {
+    this.stats.portalJumps++
+    this.save()
+    return this.stats.portalJumps
   }
 
   getAllUnlocked(): AchievementId[] {
@@ -165,10 +197,10 @@ export class AchievementTracker {
   }
 
   getTitle(def: AchievementDef, lang: Lang): string {
-    return lang === "ru" ? def.ruTitle : def.enTitle
+    return lang === "en" ? def.enTitle : def.ruTitle
   }
 
   getDesc(def: AchievementDef, lang: Lang): string {
-    return lang === "ru" ? def.ruDesc : def.enDesc
+    return lang === "en" ? def.enDesc : def.ruDesc
   }
 }

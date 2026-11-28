@@ -2,7 +2,7 @@
 
 import { ACHIEVEMENTS } from "../../core/achievements"
 import type { Strings } from "../../core/i18n"
-import type { OrbitalSimulation, SimState, SpeedMode } from "../../sim/simulation"
+import type { GraphicsQuality, OrbitalSimulation, SimState, SpeedMode } from "../../sim/simulation"
 import { ACCENT_ACTIVE, GLASS_BORDER, GOLD_ACCENT, type TextFactory } from "../theme"
 
 export interface SettingsModalHandle {
@@ -123,6 +123,34 @@ export function createSettingsModal(
       .named(`speed-${sm}`)
       .onClick(() => sim.setSpeedMode(sm))
     speedBtns[sm] = btn
+    return btn
+  })
+
+  const gfxRowLabel = mkText("Графика", {
+    color: "#d8e6ff",
+    fontSize: 13,
+    fontWeight: "600",
+    marginBottom: 5,
+  })
+  const gfxModes: GraphicsQuality[] = ["low", "medium", "high"]
+  const gfxBtns: Record<GraphicsQuality, UIButton> = {} as Record<GraphicsQuality, UIButton>
+  const gfxLbls: Record<GraphicsQuality, UIText> = {} as Record<GraphicsQuality, UIText>
+  const gfxRowNodes = gfxModes.map((gq) => {
+    const lbl = mkText("", { color: "#eef5ff", fontSize: 12, fontWeight: "600" })
+    gfxLbls[gq] = lbl
+    const btn = UIButton(lbl)
+      .style({
+        flex: 1,
+        paddingVertical: 7,
+        borderRadius: 11,
+        backgroundColor: "rgba(255, 255, 255, 0.08)",
+        alignItems: "center",
+        justifyContent: "center",
+        $active: { backgroundColor: ACCENT_ACTIVE },
+      })
+      .named(`gfx-${gq}`)
+      .onClick(() => sim.setGraphicsQuality(gq))
+    gfxBtns[gq] = btn
     return btn
   })
 
@@ -319,6 +347,10 @@ export function createSettingsModal(
         speedRowLabel,
         UIRow(...speedRowNodes).style({ width: "100%", gap: 5 }),
       ).style({ width: "100%", marginBottom: 10 }),
+      UIColumn(
+        gfxRowLabel,
+        UIRow(...gfxRowNodes).style({ width: "100%", gap: 5 }),
+      ).style({ width: "100%", marginBottom: 10 }),
       UIRow(
         langRowLabel,
         UISpacer(),
@@ -377,6 +409,10 @@ export function createSettingsModal(
     speedLbls.normal.text = str.speedNormal
     speedLbls.fast.text = str.speedFast
     speedLbls.paused.text = str.speedPause
+    gfxRowLabel.text = str.graphicsLabel
+    gfxLbls.low.text = str.graphicsLow
+    gfxLbls.medium.text = str.graphicsMedium
+    gfxLbls.high.text = str.graphicsHigh
     langRowLabel.text = str.languageLabel
     langRuBtn.class.active = s.lang === "ru"
     langEnBtn.class.active = s.lang === "en"
@@ -388,6 +424,9 @@ export function createSettingsModal(
     closeSettingsLbl.text = str.close
     for (const sm of speedModes) {
       speedBtns[sm].class.active = s.speedMode === sm
+    }
+    for (const gq of gfxModes) {
+      gfxBtns[gq].class.active = s.graphicsQuality === gq
     }
   }
 

@@ -15,6 +15,8 @@
     { "tap": "lang-en", "expect": { "text": "Settings" } },
     { "tap": "speed-slow" },
     { "tap": "speed-normal" },
+    { "tap": "gfx-low" },
+    { "tap": "gfx-medium" },
     { "tap": "btn-achievements", "expect": { "text": "Achievements", "notText": "Settings" } },
     { "tap": "btn-close-achievements" },
     { "tap": "btn-settings" },

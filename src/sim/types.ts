@@ -7,6 +7,7 @@ import type { SandboxPreset, TipKey } from "../levels"
 export type AppMode = "puzzle" | "sandbox"
 export type ToolMode = "launch" | "well" | "repulsor" | "camera"
 export type SpeedMode = "slow" | "normal" | "fast" | "paused"
+export type GraphicsQuality = "low" | "medium" | "high"
 
 export const G = 36.0
 export const SOFTENING_SQ = 1.15
@@ -26,6 +27,7 @@ export interface SimState {
   secretIndex: number | null
   tool: ToolMode
   speedMode: SpeedMode
+  graphicsQuality: GraphicsQuality
   levelIndex: number
   maxUnlockedLevelIndex: number
   levelNumber: number
@@ -154,6 +156,7 @@ export interface PlanetBody {
   conjunctionCooldown: number
   portalCooldown: number
   resumeTrailFrames: number
+  crystalsLitCount: number
   node: Node
   mesh: Mesh
   ring?: Mesh
