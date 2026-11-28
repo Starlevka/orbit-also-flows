@@ -76,6 +76,13 @@ export function hasSeenWelcome(): boolean {
     if (localStorage.getItem(STORAGE_WELCOMED) === "1") return true
     const raw = localStorage.getItem(STORAGE_STARS)
     if (raw && raw !== "{}") return true
+    const snapRaw = localStorage.getItem("orbit_flows_save_v1")
+    if (snapRaw) {
+      const snap = JSON.parse(snapRaw)
+      if (snap && (snap.welcomed === true || (snap.starsByLevel && Object.keys(snap.starsByLevel).length > 0))) {
+        return true
+      }
+    }
   } catch {
     // ignore
   }

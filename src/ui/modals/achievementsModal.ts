@@ -1,12 +1,13 @@
-// Achievements modal
+// Achievements modal with Liquid Glass card and smooth transitions
 
 import { ACHIEVEMENTS } from "../../core/achievements"
 import type { Strings } from "../../core/i18n"
 import type { OrbitalSimulation, SimState } from "../../sim/simulation"
-import { GLASS_BORDER, GOLD_ACCENT, type TextFactory } from "../theme"
+import { GOLD_ACCENT, MODAL_TRANSITION, glassSurface, type TextFactory } from "../theme"
 
 export interface AchievementsModalHandle {
-  widget: UIWidget
+  widget: UIModal
+  card: UIColumn
   scrollBody: UIScrollable
   render: (s: SimState) => void
   syncLang: (str: Strings) => void
@@ -53,7 +54,13 @@ export function createAchievementsModal(
       borderRadius: 13,
       backgroundColor: "rgba(255, 255, 255, 0.05)",
       borderWidth: 1,
-      borderColor: "rgba(130, 175, 255, 0.15)",
+      borderColor: "rgba(155, 198, 255, 0.16)",
+      $done: {
+        backgroundColor: "rgba(255, 217, 119, 0.13)",
+        borderColor: "rgba(255, 217, 119, 0.45)",
+        duration: 200,
+        easing: "outCubic",
+      },
     })
     achRowBoxes.push(box)
   }
@@ -72,42 +79,48 @@ export function createAchievementsModal(
       marginTop: 8,
       borderRadius: 12,
       backgroundColor: "rgba(255, 255, 255, 0.08)",
+      borderWidth: 1,
+      borderColor: "rgba(165, 208, 255, 0.18)",
       alignItems: "center",
       justifyContent: "center",
+      $hovered: { backgroundColor: "rgba(255, 255, 255, 0.14)", duration: 140, easing: "outCubic" },
+      $pressed: {
+        backgroundColor: "rgba(255, 255, 255, 0.22)",
+        transform: "scale(0.97)",
+        duration: 90,
+        easing: "outCubic",
+      },
     })
     .named("btn-close-achievements")
     .onClick(() => widget.hide())
 
-  const widget = UIWidget(
-    UIColumn(
-      UIRow(achHeading, UISpacer(), achCounter).style({
-        width: "100%",
-        alignItems: "center",
-        marginBottom: 8,
-      }),
-      scrollBody,
-      closeAchBtn,
-    ).style({
+  const card = UIColumn(
+    UIRow(achHeading, UISpacer(), achCounter).style({
       width: "100%",
-      maxWidth: 356,
-      backgroundColor: "rgba(9, 13, 32, 0.96)",
-      borderWidth: 1,
-      borderColor: GLASS_BORDER,
-      borderRadius: 22,
-      padding: 16,
       alignItems: "center",
+      marginBottom: 8,
     }),
-  )
+    scrollBody,
+    closeAchBtn,
+  ).style({
+    ...glassSurface("card"),
+    width: "100%",
+    maxWidth: 356,
+    borderRadius: 22,
+    padding: 16,
+    alignItems: "center",
+  })
+
+  const widget = UIModal(card)
     .style({
-      display: "none",
       left: 14,
       right: 14,
       alignItems: "center",
       justifyContent: "center",
-      overlayColor: "rgba(2, 4, 14, 0.62)",
+      overlayColor: "rgba(2, 5, 16, 0.62)",
     })
+    .transition(MODAL_TRANSITION)
     .named("achievements-modal")
-    .onOverlayTap(() => widget.hide())
 
   const render = (s: SimState) => {
     achCounter.text = `${s.unlockedAchievements.length} / ${ACHIEVEMENTS.length}`
@@ -118,10 +131,7 @@ export function createAchievementsModal(
       achRowIcons[i].style({ color: done ? GOLD_ACCENT : "#7389b8" })
       achRowTitles[i].text = sim.achievements.getTitle(def, s.lang)
       achRowDescs[i].text = sim.achievements.getDesc(def, s.lang)
-      achRowBoxes[i].style({
-        backgroundColor: done ? "rgba(255, 217, 119, 0.12)" : "rgba(255, 255, 255, 0.05)",
-        borderColor: done ? "rgba(255, 217, 119, 0.4)" : "rgba(130, 175, 255, 0.14)",
-      })
+      achRowBoxes[i].class.done = done
     }
   }
 
@@ -130,5 +140,5 @@ export function createAchievementsModal(
     closeAchLbl.text = str.close
   }
 
-  return { widget, scrollBody, render, syncLang }
+  return { widget, card, scrollBody, render, syncLang }
 }

@@ -1,4 +1,4 @@
-// Main HUD composition, unlock banner, modal coordination, and DPI layout
+// Main HUD composition with Liquid Glass surfaces, micro-animations, and modal coordination
 
 import { DICT } from "../core/i18n"
 import type { OrbitalSimulation, SimState, ToolMode } from "../sim/simulation"
@@ -9,15 +9,23 @@ import { createVictoryModal } from "./modals/victoryModal"
 import { createWelcomeModal } from "./modals/welcomeModal"
 import {
   ACCENT_ACTIVE,
-  GLASS_BG,
-  GLASS_BORDER,
   GOLD_ACCENT,
+  createGlassBlurRegistry,
   createTextRegistry,
+  glassSurface,
+  initHudTheme,
   makeIconBtn,
 } from "./theme"
 
-export function createHud(sim: OrbitalSimulation): UIWidget[] {
+export interface HudHandle {
+  widgets: UIWidget[]
+  onSceneOpened: () => void
+}
+
+export function createHud(sim: OrbitalSimulation): HudHandle {
+  initHudTheme()
   const { mkText, applyScale } = createTextRegistry()
+  const glassBlur = createGlassBlurRegistry()
 
   // Modal coordinator to keep only one modal open at a time
   const allModals: UIWidget[] = []
@@ -42,8 +50,14 @@ export function createHud(sim: OrbitalSimulation): UIWidget[] {
       borderRadius: 14,
       backgroundColor: "transparent",
       pointerEvents: "all",
-      $active: { backgroundColor: ACCENT_ACTIVE },
-      $pressed: { backgroundColor: "rgba(95, 160, 255, 0.45)" },
+      $hovered: { backgroundColor: "rgba(255, 255, 255, 0.08)", duration: 140, easing: "outCubic" },
+      $active: { backgroundColor: ACCENT_ACTIVE, duration: 200, easing: "outCubic" },
+      $pressed: {
+        backgroundColor: "rgba(95, 160, 255, 0.48)",
+        transform: "scale(0.95)",
+        duration: 90,
+        easing: "outCubic",
+      },
     })
     .named("mode-puzzle")
     .onClick(() => {
@@ -59,8 +73,14 @@ export function createHud(sim: OrbitalSimulation): UIWidget[] {
       borderRadius: 14,
       backgroundColor: "transparent",
       pointerEvents: "all",
-      $active: { backgroundColor: ACCENT_ACTIVE },
-      $pressed: { backgroundColor: "rgba(95, 160, 255, 0.45)" },
+      $hovered: { backgroundColor: "rgba(255, 255, 255, 0.08)", duration: 140, easing: "outCubic" },
+      $active: { backgroundColor: ACCENT_ACTIVE, duration: 200, easing: "outCubic" },
+      $pressed: {
+        backgroundColor: "rgba(95, 160, 255, 0.48)",
+        transform: "scale(0.95)",
+        duration: 90,
+        easing: "outCubic",
+      },
     })
     .named("mode-sandbox")
     .onClick(() => {
@@ -69,36 +89,46 @@ export function createHud(sim: OrbitalSimulation): UIWidget[] {
     })
 
   const modeSwitch = UIRow(modePuzzleBtn, modeSandboxBtn).style({
-    backgroundColor: GLASS_BG,
-    borderWidth: 1,
-    borderColor: GLASS_BORDER,
+    ...glassSurface("hud"),
     borderRadius: 18,
     padding: 3,
     gap: 2,
     pointerEvents: "all",
   })
+  glassBlur.register(modeSwitch, "hud")
 
   const timeLabel = mkText("1×", { color: "#eef5ff", fontSize: 12, fontWeight: "700" })
   const timeBtn = UIButton(timeLabel)
     .style({
+      ...glassSurface("hud"),
       height: 34,
       minWidth: 36,
       paddingHorizontal: 8,
       borderRadius: 17,
-      backgroundColor: GLASS_BG,
-      borderWidth: 1,
-      borderColor: GLASS_BORDER,
       alignItems: "center",
       justifyContent: "center",
       pointerEvents: "all",
-      $active: {
-        backgroundColor: "rgba(255, 217, 119, 0.25)",
-        borderColor: "rgba(255, 217, 119, 0.65)",
+      $hovered: {
+        backgroundColor: "rgba(38, 66, 128, 0.72)",
+        duration: 150,
+        easing: "outCubic",
       },
-      $pressed: { backgroundColor: "rgba(90, 150, 255, 0.45)" },
+      $active: {
+        backgroundColor: "rgba(255, 217, 119, 0.28)",
+        borderColor: "rgba(255, 217, 119, 0.72)",
+        duration: 200,
+        easing: "outCubic",
+      },
+      $pressed: {
+        backgroundColor: "rgba(90, 150, 255, 0.48)",
+        transform: "scale(0.91)",
+        duration: 90,
+        easing: "outCubic",
+      },
     })
     .named("btn-time")
     .onClick(() => sim.cycleQuickPauseOrSpeed())
+  glassBlur.register(timeBtn, "hud")
 
   const gyroCtrl = makeIconBtn("btn-gyro", assetIcon("lucide:compass", { color: "#e6f0ff" }), () => {
     void sim.toggleGyro()
@@ -110,18 +140,25 @@ export function createHud(sim: OrbitalSimulation): UIWidget[] {
   const settingsCtrl = makeIconBtn("btn-settings", assetIcon("lucide:settings", { color: "#e6f0ff" }), () =>
     openExclusiveModal(settingsModal.widget),
   )
+  glassBlur.register(gyroCtrl.btn, "hud")
+  glassBlur.register(resetCtrl.btn, "hud")
+  glassBlur.register(settingsCtrl.btn, "hud")
 
   const landTitle = mkText("1  ✦ 0/3", { color: "#f4f8ff", fontSize: 12, fontWeight: "600" })
   const landStatusPill = UIButton(landTitle)
     .style({
+      ...glassSurface("hud"),
       display: "none",
       paddingHorizontal: 11,
       paddingVertical: 6,
       borderRadius: 16,
-      backgroundColor: GLASS_BG,
-      borderWidth: 1,
-      borderColor: GLASS_BORDER,
       pointerEvents: "all",
+      $pressed: {
+        backgroundColor: "rgba(65, 125, 240, 0.42)",
+        transform: "scale(0.95)",
+        duration: 90,
+        easing: "outCubic",
+      },
     })
     .named("btn-status-land")
     .onClick(() => {
@@ -132,6 +169,7 @@ export function createHud(sim: OrbitalSimulation): UIWidget[] {
         sim.nextScale()
       }
     })
+  glassBlur.register(landStatusPill, "hud")
 
   const topRow = UIRow(
     modeSwitch,
@@ -151,14 +189,22 @@ export function createHud(sim: OrbitalSimulation): UIWidget[] {
     UIRow(levelNumLabel, progressBadge).style({ gap: 8, alignItems: "center" }),
   )
     .style({
+      ...glassSurface("hud"),
       paddingHorizontal: 12,
       paddingVertical: 6,
       borderRadius: 16,
-      backgroundColor: GLASS_BG,
-      borderWidth: 1,
-      borderColor: GLASS_BORDER,
       pointerEvents: "all",
-      $pressed: { backgroundColor: "rgba(65, 120, 235, 0.36)" },
+      $hovered: {
+        backgroundColor: "rgba(38, 66, 128, 0.72)",
+        duration: 150,
+        easing: "outCubic",
+      },
+      $pressed: {
+        backgroundColor: "rgba(65, 125, 240, 0.42)",
+        transform: "scale(0.95)",
+        duration: 90,
+        easing: "outCubic",
+      },
     })
     .named("btn-status")
     .onClick(() => {
@@ -169,17 +215,17 @@ export function createHud(sim: OrbitalSimulation): UIWidget[] {
         sim.nextScale()
       }
     })
+  glassBlur.register(statusPill, "hud")
 
   const noteTickerText = mkText("♪ Космос", { color: "#a8e6ff", fontSize: 12, fontWeight: "600" })
   const noteTickerPill = UIBox(noteTickerText).style({
+    ...glassSurface("pill"),
     paddingHorizontal: 11,
     paddingVertical: 6,
     borderRadius: 15,
-    backgroundColor: "rgba(10, 15, 36, 0.65)",
-    borderWidth: 1,
-    borderColor: "rgba(130, 195, 255, 0.22)",
     pointerEvents: "none",
   })
+  glassBlur.register(noteTickerPill, "hud")
 
   const infoRow = UIRow(statusPill, UISpacer(), noteTickerPill).style({
     width: "100%",
@@ -213,18 +259,16 @@ export function createHud(sim: OrbitalSimulation): UIWidget[] {
     letterSpacing: 1.2,
   })
   const bannerBody = mkText("", { color: "#ffffff", fontSize: 13, fontWeight: "600", marginTop: 2 })
-  const bannerWidget = UIWidget(
-    UIColumn(bannerKicker, bannerBody).style({
-      paddingHorizontal: 16,
-      paddingVertical: 9,
-      borderRadius: 16,
-      backgroundColor: "rgba(18, 16, 46, 0.92)",
-      borderWidth: 1,
-      borderColor: "rgba(255, 217, 119, 0.55)",
-      alignItems: "center",
-      boxShadow: "0 10px 28px rgba(0, 0, 0, 0.55)",
-    }),
-  )
+  const bannerCard = UIColumn(bannerKicker, bannerBody).style({
+    ...glassSurface("gold"),
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    borderRadius: 16,
+    alignItems: "center",
+  })
+  glassBlur.register(bannerCard, "card")
+
+  const bannerWidget = UIWidget(bannerCard)
     .style({
       display: "none",
       top: 96,
@@ -235,16 +279,34 @@ export function createHud(sim: OrbitalSimulation): UIWidget[] {
     })
     .named("unlock-banner")
 
+  let bannerFadeTimer = 0
   let bannerHideTimer = 0
   sim.onBanner((kicker, body) => {
     if (isAnyModalOpen()) return
     bannerKicker.text = kicker
     bannerBody.text = body
     bannerWidget.show()
+    bannerCard.animateFrom({
+      opacity: 0,
+      transform: "translateY(-14px) scale(0.92)",
+      duration: 240,
+      easing: "outCubic",
+    })
+    if (bannerFadeTimer) clearTimeout(bannerFadeTimer)
     if (bannerHideTimer) clearTimeout(bannerHideTimer)
+    bannerFadeTimer = setTimeout(() => {
+      if (!bannerWidget.isShown) return
+      bannerCard.animateTo({
+        opacity: 0,
+        transform: "translateY(-10px) scale(0.95)",
+        duration: 210,
+        easing: "inOutSine",
+        commit: false,
+      })
+    }, 2750)
     bannerHideTimer = setTimeout(() => {
       bannerWidget.hide()
-    }, 3000)
+    }, 2980)
   })
 
   // Bottom tool dock and tip pill
@@ -256,14 +318,23 @@ export function createHud(sim: OrbitalSimulation): UIWidget[] {
     ).style({ gap: 5, alignItems: "center" }),
   )
     .style({
+      glass: "clear",
+      colorScheme: "dark",
       paddingHorizontal: 12,
       paddingVertical: 6,
       borderRadius: 13,
       backgroundColor: "rgba(255, 217, 119, 0.16)",
       borderWidth: 1,
-      borderColor: "rgba(255, 217, 119, 0.42)",
+      borderColor: "rgba(255, 224, 140, 0.46)",
+      boxShadow: "inset 0 1px 0 rgba(255, 240, 195, 0.26), 0 6px 16px rgba(2, 6, 20, 0.35)",
       pointerEvents: "all",
-      $pressed: { backgroundColor: "rgba(255, 217, 119, 0.34)" },
+      $hovered: { backgroundColor: "rgba(255, 217, 119, 0.24)", duration: 140, easing: "outCubic" },
+      $pressed: {
+        backgroundColor: "rgba(255, 217, 119, 0.36)",
+        transform: "scale(0.94)",
+        duration: 90,
+        easing: "outCubic",
+      },
     })
     .named("btn-chord")
     .onClick(() => sim.launchHarmonicChord())
@@ -271,14 +342,23 @@ export function createHud(sim: OrbitalSimulation): UIWidget[] {
   const quickScaleText = mkText("♫ Космос", { color: "#9ee2ff", fontSize: 12, fontWeight: "600" })
   const quickScaleBtn = UIButton(quickScaleText)
     .style({
+      glass: "clear",
+      colorScheme: "dark",
       paddingHorizontal: 12,
       paddingVertical: 6,
       borderRadius: 13,
       backgroundColor: "rgba(75, 165, 255, 0.16)",
       borderWidth: 1,
-      borderColor: "rgba(120, 200, 255, 0.36)",
+      borderColor: "rgba(140, 212, 255, 0.4)",
+      boxShadow: "inset 0 1px 0 rgba(215, 242, 255, 0.24), 0 6px 16px rgba(2, 6, 20, 0.35)",
       pointerEvents: "all",
-      $pressed: { backgroundColor: "rgba(75, 165, 255, 0.34)" },
+      $hovered: { backgroundColor: "rgba(75, 165, 255, 0.24)", duration: 140, easing: "outCubic" },
+      $pressed: {
+        backgroundColor: "rgba(75, 165, 255, 0.36)",
+        transform: "scale(0.94)",
+        duration: 90,
+        easing: "outCubic",
+      },
     })
     .named("btn-scale")
     .onClick(() => sim.nextScale())
@@ -298,19 +378,23 @@ export function createHud(sim: OrbitalSimulation): UIWidget[] {
   )
   const tipPill = UIButton(tipText)
     .style({
+      ...glassSurface("pill"),
       display: "none",
       paddingHorizontal: 14,
       paddingVertical: 6,
       borderRadius: 14,
-      backgroundColor: "rgba(12, 18, 44, 0.84)",
-      borderWidth: 1,
-      borderColor: "rgba(135, 190, 255, 0.35)",
       marginBottom: 7,
       alignSelf: "center",
       pointerEvents: "all",
+      $pressed: {
+        transform: "scale(0.96)",
+        duration: 90,
+        easing: "outCubic",
+      },
     })
     .named("tip-pill")
     .onClick(() => sim.dismissTip())
+  glassBlur.register(tipPill, "hud")
 
   const toolButtons: Record<ToolMode, UIButton> = {} as Record<ToolMode, UIButton>
   const toolInnerBoxes: UIColumn[] = []
@@ -339,8 +423,19 @@ export function createHud(sim: OrbitalSimulation): UIWidget[] {
         alignItems: "center",
         justifyContent: "center",
         pointerEvents: "all",
-        $active: { backgroundColor: ACCENT_ACTIVE },
-        $pressed: { backgroundColor: "rgba(95, 160, 255, 0.45)" },
+        $hovered: { backgroundColor: "rgba(255, 255, 255, 0.08)", duration: 140, easing: "outCubic" },
+        $active: {
+          backgroundColor: ACCENT_ACTIVE,
+          boxShadow: "inset 0 1px 0 rgba(255, 255, 255, 0.3)",
+          duration: 200,
+          easing: "outCubic",
+        },
+        $pressed: {
+          backgroundColor: "rgba(95, 160, 255, 0.48)",
+          transform: "scale(0.94)",
+          duration: 90,
+          easing: "outCubic",
+        },
       })
       .named(spec.name)
       .onClick(() => sim.setTool(spec.id))
@@ -367,11 +462,17 @@ export function createHud(sim: OrbitalSimulation): UIWidget[] {
       borderRadius: 14,
       backgroundColor: "rgba(255, 217, 119, 0.14)",
       borderWidth: 1,
-      borderColor: "rgba(255, 217, 119, 0.35)",
+      borderColor: "rgba(255, 217, 119, 0.36)",
       alignItems: "center",
       justifyContent: "center",
       pointerEvents: "all",
-      $pressed: { backgroundColor: "rgba(255, 217, 119, 0.32)" },
+      $hovered: { backgroundColor: "rgba(255, 217, 119, 0.22)", duration: 140, easing: "outCubic" },
+      $pressed: {
+        backgroundColor: "rgba(255, 217, 119, 0.34)",
+        transform: "scale(0.94)",
+        duration: 90,
+        easing: "outCubic",
+      },
     })
     .named("btn-context-action")
     .onClick(() => {
@@ -384,18 +485,16 @@ export function createHud(sim: OrbitalSimulation): UIWidget[] {
     })
 
   const dockRow = UIRow(...toolNodes, contextActionBtn).style({
+    ...glassSurface("hud"),
     width: "100%",
     maxWidth: 440,
     alignSelf: "center",
-    backgroundColor: GLASS_BG,
-    borderWidth: 1,
-    borderColor: GLASS_BORDER,
     borderRadius: 20,
     padding: 4,
     gap: 4,
-    boxShadow: "0 10px 30px rgba(0, 0, 0, 0.48)",
     pointerEvents: "all",
   })
+  glassBlur.register(dockRow, "hud")
 
   const bottomCol = UIColumn(sandboxActionsRow, tipPill, dockRow).style({
     width: "100%",
@@ -425,6 +524,12 @@ export function createHud(sim: OrbitalSimulation): UIWidget[] {
     openExclusiveModal(achievementsModal.widget)
   })
 
+  glassBlur.register(welcomeModal.card, "card")
+  glassBlur.register(victoryModal.card, "card")
+  glassBlur.register(mapModal.card, "card")
+  glassBlur.register(settingsModal.card, "card")
+  glassBlur.register(achievementsModal.card, "card")
+
   const openLevelsModal = (s: SimState) => {
     mapModal.render(s)
     openExclusiveModal(mapModal.widget)
@@ -437,6 +542,12 @@ export function createHud(sim: OrbitalSimulation): UIWidget[] {
     settingsModal.widget,
     achievementsModal.widget,
   )
+
+  sim.onHydrated(() => {
+    if (sim.hasWelcomed() && welcomeModal.widget.isShown) {
+      welcomeModal.widget.hide()
+    }
+  })
 
   // Responsive layout and DPI-scaled typography
   let lastLayoutKey = ""
@@ -525,6 +636,9 @@ export function createHud(sim: OrbitalSimulation): UIWidget[] {
   let lastWells = -1
   let lastReps = -1
   let lastAchCount = -1
+  let lastTipSig = ""
+  let lastNotesPlayed = 0
+  let sceneOpened = false
 
   const localizedScaleName = (idx: number, lang: SimState["lang"]): string => {
     const str = DICT[lang]
@@ -551,6 +665,10 @@ export function createHud(sim: OrbitalSimulation): UIWidget[] {
       chordLabel.text = str.chordBurst
       lastWells = -1
       lastReps = -1
+    }
+
+    if (lastGfx !== s.graphicsQuality) {
+      glassBlur.applyQuality(s.graphicsQuality)
     }
 
     if (
@@ -581,12 +699,21 @@ export function createHud(sim: OrbitalSimulation): UIWidget[] {
     }
 
     if (lastMode !== s.mode) {
+      const prevMode = lastMode
       lastMode = s.mode
       modePuzzleBtn.class.active = s.mode === "puzzle"
       modeSandboxBtn.class.active = s.mode === "sandbox"
       modePuzzleText.style({ color: s.mode === "puzzle" ? "#ffffff" : "#9db5e0" })
       modeSandboxText.style({ color: s.mode === "sandbox" ? "#ffffff" : "#9db5e0" })
       sandboxActionsRow.style({ display: s.mode === "sandbox" ? "flex" : "none" })
+      if (sceneOpened && prevMode && s.mode === "sandbox") {
+        sandboxActionsRow.animateFrom({
+          opacity: 0,
+          transform: "translateY(12px) scale(0.95)",
+          duration: 220,
+          easing: "outCubic",
+        })
+      }
     }
 
     if (lastTool !== s.tool) {
@@ -648,14 +775,38 @@ export function createHud(sim: OrbitalSimulation): UIWidget[] {
       noteTickerText.style({ color: "#8eb8e8" })
     }
 
+    if (s.notesPlayed !== lastNotesPlayed) {
+      const increased = s.notesPlayed > lastNotesPlayed
+      lastNotesPlayed = s.notesPlayed
+      if (sceneOpened && increased) {
+        noteTickerPill.animateFrom({
+          transform: "scale(1.06)",
+          duration: 180,
+          easing: "outCubic",
+        })
+      }
+    }
+
+    const tipSig = s.replayingMelody ? "replay" : s.activeTipKey ?? ""
     if (s.replayingMelody) {
       tipText.text = `♪ ${str.replayingMelody}`
-      tipPill.style({ display: "flex", borderColor: "rgba(255, 217, 119, 0.5)" })
+      tipPill.style({ display: "flex", borderColor: "rgba(255, 217, 119, 0.55)" })
     } else if (s.activeTipKey) {
       tipText.text = str[s.activeTipKey]
-      tipPill.style({ display: "flex", borderColor: "rgba(135, 190, 255, 0.35)" })
+      tipPill.style({ display: "flex", borderColor: "rgba(160, 208, 255, 0.35)" })
     } else {
       tipPill.style({ display: "none" })
+    }
+    if (tipSig !== lastTipSig) {
+      lastTipSig = tipSig
+      if (sceneOpened && tipSig) {
+        tipPill.animateFrom({
+          opacity: 0,
+          transform: "translateY(10px) scale(0.95)",
+          duration: 220,
+          easing: "outCubic",
+        })
+      }
     }
 
     if (mapModal.widget.isShown) mapModal.render(s)
@@ -665,14 +816,37 @@ export function createHud(sim: OrbitalSimulation): UIWidget[] {
 
   sim.onStateChange(syncHud)
 
-  return [
-    topHud,
-    bannerWidget,
-    bottomHud,
-    welcomeModal.widget,
-    victoryModal.widget,
-    mapModal.widget,
-    settingsModal.widget,
-    achievementsModal.widget,
-  ]
+  const onSceneOpened = () => {
+    sceneOpened = true
+    topCol.animateFrom({
+      opacity: 0,
+      transform: "translateY(-16px)",
+      duration: 340,
+      easing: "outCubic",
+    })
+    bottomCol.animateFrom({
+      opacity: 0,
+      transform: "translateY(20px)",
+      duration: 360,
+      delay: 50,
+      easing: "outCubic",
+    })
+    if (!sim.hasWelcomed()) {
+      welcomeModal.widget.show()
+    }
+  }
+
+  return {
+    widgets: [
+      topHud,
+      bannerWidget,
+      bottomHud,
+      welcomeModal.widget,
+      victoryModal.widget,
+      mapModal.widget,
+      settingsModal.widget,
+      achievementsModal.widget,
+    ],
+    onSceneOpened,
+  }
 }

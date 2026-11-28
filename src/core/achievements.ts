@@ -96,8 +96,11 @@ export const ACHIEVEMENTS: AchievementDef[] = [
 ]
 
 const STORAGE_ACH = "orbit_flows_ach_v4"
+const STORAGE_ACH_LEGACY = "orbit_flows_ach_v3"
 const STORAGE_SECRETS_UNLOCKED = "orbit_flows_sec_unlock_v2"
 const STORAGE_STATS = "orbit_flows_stats_v1"
+
+const VALID_ACH_IDS = new Set<string>(ACHIEVEMENTS.map((a) => a.id))
 
 export interface LifetimeStats {
   shieldBounces: number
@@ -108,19 +111,27 @@ export class AchievementTracker {
   private unlocked = new Set<AchievementId>()
   private unlockedSecrets = new Set<number>()
   private stats: LifetimeStats = { shieldBounces: 0, portalJumps: 0 }
+  private onDirty: (() => void) | null = null
 
   constructor() {
     this.load()
   }
 
+  setChangeHandler(cb: () => void): void {
+    this.onDirty = cb
+  }
+
   private load(): void {
     try {
-      const raw = localStorage.getItem(STORAGE_ACH)
-      if (raw) {
+      for (const key of [STORAGE_ACH, STORAGE_ACH_LEGACY]) {
+        const raw = localStorage.getItem(key)
+        if (!raw) continue
         const arr = JSON.parse(raw)
         if (Array.isArray(arr)) {
           for (const id of arr) {
-            if (typeof id === "string") this.unlocked.add(id as AchievementId)
+            if (typeof id === "string" && VALID_ACH_IDS.has(id)) {
+              this.unlocked.add(id as AchievementId)
+            }
           }
         }
       }
@@ -154,6 +165,71 @@ export class AchievementTracker {
     } catch {
       // ignore
     }
+    this.onDirty?.()
+  }
+
+  hydrate(data: {
+    achievements: string[]
+    unlockedSecrets: number[]
+    stats: LifetimeStats
+  }): boolean {
+    let changed = false
+    for (const id of data.achievements) {
+      if (VALID_ACH_IDS.has(id) && !this.unlocked.has(id as AchievementId)) {
+        this.unlocked.add(id as AchievementId)
+        changed = true
+      }
+    }
+    for (const idx of data.unlockedSecrets) {
+      if (Number.isInteger(idx) && idx >= 0 && idx < 5 && !this.unlockedSecrets.has(idx)) {
+        this.unlockedSecrets.add(idx)
+        changed = true
+      }
+    }
+    if (data.stats.shieldBounces > this.stats.shieldBounces) {
+      this.stats.shieldBounces = data.stats.shieldBounces
+      changed = true
+    }
+    if (data.stats.portalJumps > this.stats.portalJumps) {
+      this.stats.portalJumps = data.stats.portalJumps
+      changed = true
+    }
+    if (changed) {
+      try {
+        localStorage.setItem(STORAGE_ACH, JSON.stringify(Array.from(this.unlocked)))
+        localStorage.setItem(
+          STORAGE_SECRETS_UNLOCKED,
+          JSON.stringify(Array.from(this.unlockedSecrets)),
+        )
+        localStorage.setItem(STORAGE_STATS, JSON.stringify(this.stats))
+      } catch {
+        // ignore
+      }
+    }
+    return changed
+  }
+
+  exportState(): {
+    achievements: AchievementId[]
+    unlockedSecrets: number[]
+    stats: LifetimeStats
+  } {
+    return {
+      achievements: Array.from(this.unlocked),
+      unlockedSecrets: Array.from(this.unlockedSecrets),
+      stats: { ...this.stats },
+    }
+  }
+
+  grantSilent(id: AchievementId): boolean {
+    if (!VALID_ACH_IDS.has(id) || this.unlocked.has(id)) return false
+    this.unlocked.add(id)
+    this.save()
+    return true
+  }
+
+  getStats(): LifetimeStats {
+    return { ...this.stats }
   }
 
   isUnlocked(id: AchievementId): boolean {

@@ -6,10 +6,11 @@ app.setKeepAwake(true)
 
 const audioEngine = new AudioEngine()
 const sim = new OrbitalSimulation(audioEngine)
-const hudWidgets = createHud(sim)
+const hud = createHud(sim)
 
-sim.scene.widgets(...hudWidgets)
+sim.scene.widgets(...hud.widgets)
 sim.scene.open()
+hud.onSceneOpened()
 
 sim.start()
 

@@ -3,7 +3,13 @@
 import { AchievementTracker, type AchievementDef, type AchievementId } from "../core/achievements"
 import { AudioEngine } from "../core/audioEngine"
 import { DICT, loadSavedLang, saveLang, type Lang, type Strings } from "../core/i18n"
-import { hasSeenWelcome, loadProgress, saveProgress } from "../core/progress"
+import {
+  loadLocalSnapshot,
+  loadSecureSnapshot,
+  saveSnapshot,
+  type AppSnapshot,
+} from "../core/persist"
+import { hasSeenWelcome, loadProgress, markWelcomeSeen, saveProgress } from "../core/progress"
 import {
   LEVELS,
   SANDBOX_PRESETS,
@@ -142,8 +148,11 @@ export class OrbitalSimulation {
   private pinchPrevCenter = { x: 0, y: 0 }
 
   private loopId = 0
+  private welcomed = false
+  private touchedSettings = { lang: false, gfx: false, volume: false }
   private listeners: Array<(state: SimState) => void> = []
   private bannerListeners: Array<(title: string, subtitle: string) => void> = []
+  private hydrationListeners: Array<() => void> = []
 
   constructor(audioEngine: AudioEngine) {
     this.audio = audioEngine
@@ -158,6 +167,20 @@ export class OrbitalSimulation {
     const isMobile = device.platform === "android" || device.platform === "ios"
     this.isMobile = isMobile
     this.graphicsQuality = this.loadSavedGraphics(isMobile)
+    this.welcomed = hasSeenWelcome()
+
+    const localSnap = loadLocalSnapshot()
+    this.applySnapshot(localSnap, false)
+    this.reconcileMilestoneAchievements()
+    this.achievements.setChangeHandler(() => this.persistAll())
+
+    try {
+      if (typeof app !== "undefined" && typeof app.addEventListener === "function") {
+        app.addEventListener("pause", () => this.persistAll())
+      }
+    } catch {
+      // ignore
+    }
     this.scene = new Scene({
       skybox: COSMIC_THEMES[0].skybox,
       environmentIntensity: 14000,
@@ -290,11 +313,203 @@ export class OrbitalSimulation {
       secretStars: this.secretStars,
       seenTips: this.seenTips,
     })
+    this.persistAll()
+  }
+
+  private buildSnapshot(): AppSnapshot {
+    const ach = this.achievements.exportState()
+    return {
+      achievements: ach.achievements,
+      unlockedSecrets: ach.unlockedSecrets,
+      stats: ach.stats,
+      starsByLevel: { ...this.starsByLevel },
+      secretStars: { ...this.secretStars },
+      seenTips: Array.from(this.seenTips),
+      welcomed: this.welcomed,
+      volume: this.audio.volume,
+      lang: this.lang,
+      graphicsQuality: this.graphicsQuality,
+    }
+  }
+
+  persistAll(): void {
+    saveSnapshot(this.buildSnapshot())
+  }
+
+  hasWelcomed(): boolean {
+    return this.welcomed
+  }
+
+  markWelcomed(): void {
+    if (!this.welcomed) {
+      this.welcomed = true
+    }
+    markWelcomeSeen()
+    this.persistAll()
+  }
+
+  private applySnapshot(snap: AppSnapshot, allowSettingsOverride: boolean): boolean {
+    let changed = false
+
+    if (
+      this.achievements.hydrate({
+        achievements: snap.achievements,
+        unlockedSecrets: snap.unlockedSecrets,
+        stats: snap.stats,
+      })
+    ) {
+      changed = true
+    }
+
+    for (const [k, v] of Object.entries(snap.starsByLevel)) {
+      const idx = Number(k)
+      if (v > (this.starsByLevel[idx] ?? 0)) {
+        this.starsByLevel[idx] = v
+        changed = true
+      }
+    }
+
+    for (const [k, v] of Object.entries(snap.secretStars)) {
+      const idx = Number(k)
+      if (v > (this.secretStars[idx] ?? 0)) {
+        this.secretStars[idx] = v
+        changed = true
+      }
+    }
+
+    for (const tip of snap.seenTips) {
+      if (!this.seenTips.has(tip)) {
+        this.seenTips.add(tip)
+        changed = true
+      }
+    }
+
+    if (snap.welcomed && !this.welcomed) {
+      this.welcomed = true
+      markWelcomeSeen()
+      changed = true
+    }
+
+    if (allowSettingsOverride) {
+      if (!this.touchedSettings.lang && snap.lang && snap.lang !== this.lang) {
+        this.lang = snap.lang
+        saveLang(snap.lang)
+        changed = true
+      }
+      if (!this.touchedSettings.volume && typeof snap.volume === "number") {
+        if (Math.abs(snap.volume - this.audio.volume) > 0.005) {
+          this.audio.setVolume(snap.volume)
+          changed = true
+        }
+      }
+      if (
+        !this.touchedSettings.gfx &&
+        snap.graphicsQuality &&
+        snap.graphicsQuality !== this.graphicsQuality
+      ) {
+        this.graphicsQuality = snap.graphicsQuality
+        try {
+          localStorage.setItem(STORAGE_GFX, snap.graphicsQuality)
+        } catch {
+          // ignore
+        }
+        this.applyGraphicsQuality(snap.graphicsQuality)
+        changed = true
+      }
+    } else {
+      if (snap.lang && snap.lang !== this.lang) this.lang = snap.lang
+      if (typeof snap.volume === "number" && Math.abs(snap.volume - this.audio.volume) > 0.005) {
+        this.audio.setVolume(snap.volume)
+      }
+      if (snap.graphicsQuality && snap.graphicsQuality !== this.graphicsQuality) {
+        this.graphicsQuality = snap.graphicsQuality
+      }
+    }
+
+    return changed
+  }
+
+  private reconcileMilestoneAchievements(): boolean {
+    let changed = false
+    let totalStars = 0
+    let threeStarCount = 0
+    let completedCount = 0
+    for (const v of Object.values(this.starsByLevel)) {
+      if (v > 0) {
+        completedCount++
+        totalStars += v
+      }
+      if (v >= 3) threeStarCount++
+    }
+    const anySecretStar = Object.values(this.secretStars).some((v) => v > 0)
+    const stats = this.achievements.getStats()
+
+    if ((completedCount > 0 || anySecretStar) && this.achievements.grantSilent("first_note")) {
+      changed = true
+    }
+    if (totalStars >= 30 && this.achievements.grantSilent("star_collector")) changed = true
+    if (threeStarCount >= 10 && this.achievements.grantSilent("perfect_ear")) changed = true
+    if (this.maxUnlockedLevelIndex >= 28 && this.achievements.grantSilent("deep_space")) {
+      changed = true
+    }
+    if (completedCount >= LEVELS.length && this.achievements.grantSilent("endless_flow")) {
+      changed = true
+    }
+    if (stats.shieldBounces >= 10 && this.achievements.grantSilent("shield_bounce_10")) {
+      changed = true
+    }
+    if (stats.portalJumps >= 10 && this.achievements.grantSilent("portal_jump_10")) {
+      changed = true
+    }
+    return changed
+  }
+
+  private async hydrateFromSecureStorage(): Promise<void> {
+    const secureSnap = await loadSecureSnapshot()
+    if (!secureSnap) {
+      this.persistAll()
+      return
+    }
+    const prevMaxUnlocked = this.maxUnlockedLevelIndex
+    const merged = this.applySnapshot(secureSnap, true)
+    const reconciled = this.reconcileMilestoneAchievements()
+    if (merged || reconciled) {
+      saveProgress({
+        starsByLevel: this.starsByLevel,
+        secretStars: this.secretStars,
+        seenTips: this.seenTips,
+      })
+      this.persistAll()
+      if (
+        !this.userInteracted &&
+        this.launchesUsed === 0 &&
+        this.mode === "puzzle" &&
+        this.secretIndex === null &&
+        !this.endless &&
+        this.maxUnlockedLevelIndex > prevMaxUnlocked
+      ) {
+        this.loadLevel(this.maxUnlockedLevelIndex, false)
+      } else {
+        this.emitState()
+      }
+      for (const cb of this.hydrationListeners) cb()
+    } else if (
+      this.welcomed ||
+      this.achievements.getAllUnlocked().length > 0 ||
+      Object.keys(this.starsByLevel).length > 0
+    ) {
+      this.persistAll()
+    }
+  }
+
+  onHydrated(cb: () => void): void {
+    this.hydrationListeners.push(cb)
   }
 
   start(): void {
-    this.loadLevel(this.maxUnlockedLevelIndex, !hasSeenWelcome())
+    this.loadLevel(this.maxUnlockedLevelIndex, !this.welcomed)
     this.loopId = setLoop((dt) => this.step(dt))
+    void this.hydrateFromSecureStorage()
   }
 
   destroy(): void {
@@ -391,6 +606,7 @@ export class OrbitalSimulation {
 
   setGraphicsQuality(q: GraphicsQuality): void {
     if (this.graphicsQuality === q) return
+    this.touchedSettings.gfx = true
     this.graphicsQuality = q
     try {
       localStorage.setItem(STORAGE_GFX, q)
@@ -398,6 +614,7 @@ export class OrbitalSimulation {
       // ignore
     }
     this.applyGraphicsQuality(q)
+    this.persistAll()
     device.vibrate("selection")
     this.emitState()
   }
@@ -515,8 +732,10 @@ export class OrbitalSimulation {
 
   setLang(lang: Lang): void {
     if (this.lang === lang) return
+    this.touchedSettings.lang = true
     this.lang = lang
     saveLang(lang)
+    this.persistAll()
     device.vibrate("selection")
     this.emitState()
   }
@@ -837,8 +1056,10 @@ export class OrbitalSimulation {
   }
 
   setVolume(value: number, previewTone = false): void {
+    this.touchedSettings.volume = true
     void this.audio.init()
     this.audio.setVolume(value)
+    this.persistAll()
     if (previewTone && value > 0.02) {
       this.audio.playBell(4, [0, 0, 0], 0.36)
     }

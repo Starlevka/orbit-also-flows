@@ -1,12 +1,19 @@
-// Settings modal and collapsible About section with auto-scroll
+// Settings modal with Liquid Glass card, animated About section, and auto-scroll
 
 import { ACHIEVEMENTS } from "../../core/achievements"
 import type { Strings } from "../../core/i18n"
 import type { GraphicsQuality, OrbitalSimulation, SimState, SpeedMode } from "../../sim/simulation"
-import { ACCENT_ACTIVE, GLASS_BORDER, GOLD_ACCENT, type TextFactory } from "../theme"
+import {
+  ACCENT_ACTIVE,
+  GOLD_ACCENT,
+  MODAL_TRANSITION,
+  glassSurface,
+  type TextFactory,
+} from "../theme"
 
 export interface SettingsModalHandle {
-  widget: UIWidget
+  widget: UIModal
+  card: UIColumn
   scrollBody: UIScrollable
   syncState: (s: SimState, str: Strings) => void
 }
@@ -51,8 +58,13 @@ export function createSettingsModal(
     backgroundColor: "#ffffff",
     borderWidth: 2,
     borderColor: ACCENT_ACTIVE,
-    boxShadow: "0 2px 8px rgba(0, 0, 0, 0.45)",
+    boxShadow: "0 2px 10px rgba(0, 0, 0, 0.5)",
     pointerEvents: "none",
+    $dragging: {
+      transform: "scale(1.18)",
+      duration: 120,
+      easing: "outCubic",
+    },
   })
   const sliderTrack = UIBox(sliderFill, sliderThumb).style({
     width: "100%",
@@ -90,13 +102,44 @@ export function createSettingsModal(
     })
     .named("settings-volume")
     .onTouchStart((ev) => {
+      sliderThumb.class.dragging = true
       applyVolumeFromClientX(ev.clientX, false)
       ev.track({
         claim: "pan-x",
         onMove: (pos) => applyVolumeFromClientX(pos.clientX, false),
-        onEnd: (pos) => applyVolumeFromClientX(pos.clientX, true),
+        onEnd: (pos) => {
+          sliderThumb.class.dragging = false
+          applyVolumeFromClientX(pos.clientX, true)
+        },
+        onCancel: () => {
+          sliderThumb.class.dragging = false
+        },
       })
     })
+
+  const chipStyle = {
+    flex: 1,
+    paddingVertical: 7,
+    borderRadius: 11,
+    backgroundColor: "rgba(255, 255, 255, 0.08)",
+    borderWidth: 1,
+    borderColor: "rgba(165, 208, 255, 0.14)",
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    $hovered: { backgroundColor: "rgba(255, 255, 255, 0.14)", duration: 140, easing: "outCubic" },
+    $pressed: {
+      backgroundColor: "rgba(95, 165, 255, 0.42)",
+      transform: "scale(0.95)",
+      duration: 90,
+      easing: "outCubic",
+    },
+    $active: {
+      backgroundColor: ACCENT_ACTIVE,
+      borderColor: "rgba(195, 232, 255, 0.72)",
+      duration: 190,
+      easing: "outCubic",
+    },
+  }
 
   const speedRowLabel = mkText("Скорость", {
     color: "#d8e6ff",
@@ -111,15 +154,7 @@ export function createSettingsModal(
     const lbl = mkText("", { color: "#eef5ff", fontSize: 12, fontWeight: "600" })
     speedLbls[sm] = lbl
     const btn = UIButton(lbl)
-      .style({
-        flex: 1,
-        paddingVertical: 7,
-        borderRadius: 11,
-        backgroundColor: "rgba(255, 255, 255, 0.08)",
-        alignItems: "center",
-        justifyContent: "center",
-        $active: { backgroundColor: ACCENT_ACTIVE },
-      })
+      .style(chipStyle)
       .named(`speed-${sm}`)
       .onClick(() => sim.setSpeedMode(sm))
     speedBtns[sm] = btn
@@ -139,15 +174,7 @@ export function createSettingsModal(
     const lbl = mkText("", { color: "#eef5ff", fontSize: 12, fontWeight: "600" })
     gfxLbls[gq] = lbl
     const btn = UIButton(lbl)
-      .style({
-        flex: 1,
-        paddingVertical: 7,
-        borderRadius: 11,
-        backgroundColor: "rgba(255, 255, 255, 0.08)",
-        alignItems: "center",
-        justifyContent: "center",
-        $active: { backgroundColor: ACCENT_ACTIVE },
-      })
+      .style(chipStyle)
       .named(`gfx-${gq}`)
       .onClick(() => sim.setGraphicsQuality(gq))
     gfxBtns[gq] = btn
@@ -155,25 +182,34 @@ export function createSettingsModal(
   })
 
   const langRowLabel = mkText("Язык", { color: "#d8e6ff", fontSize: 14, fontWeight: "600" })
+  const langChipStyle = {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 11,
+    backgroundColor: "rgba(255, 255, 255, 0.08)",
+    borderWidth: 1,
+    borderColor: "rgba(165, 208, 255, 0.14)",
+    $hovered: { backgroundColor: "rgba(255, 255, 255, 0.14)", duration: 140, easing: "outCubic" },
+    $pressed: {
+      backgroundColor: "rgba(95, 165, 255, 0.42)",
+      transform: "scale(0.95)",
+      duration: 90,
+      easing: "outCubic",
+    },
+    $active: {
+      backgroundColor: ACCENT_ACTIVE,
+      borderColor: "rgba(195, 232, 255, 0.72)",
+      duration: 190,
+      easing: "outCubic",
+    },
+  }
   const langRuBtn = UIButton(mkText("Русский", { color: "#ffffff", fontSize: 12, fontWeight: "600" }))
-    .style({
-      paddingHorizontal: 12,
-      paddingVertical: 7,
-      borderRadius: 11,
-      backgroundColor: "rgba(255, 255, 255, 0.08)",
-      $active: { backgroundColor: ACCENT_ACTIVE },
-    })
+    .style(langChipStyle)
     .named("lang-ru")
     .onClick(() => sim.setLang("ru"))
 
   const langEnBtn = UIButton(mkText("English", { color: "#ffffff", fontSize: 12, fontWeight: "600" }))
-    .style({
-      paddingHorizontal: 12,
-      paddingVertical: 7,
-      borderRadius: 11,
-      backgroundColor: "rgba(255, 255, 255, 0.08)",
-      $active: { backgroundColor: ACCENT_ACTIVE },
-    })
+    .style(langChipStyle)
     .named("lang-en")
     .onClick(() => sim.setLang("en"))
 
@@ -198,6 +234,13 @@ export function createSettingsModal(
       borderColor: "rgba(255, 217, 119, 0.36)",
       alignItems: "center",
       justifyContent: "center",
+      $hovered: { backgroundColor: "rgba(255, 217, 119, 0.22)", duration: 140, easing: "outCubic" },
+      $pressed: {
+        backgroundColor: "rgba(255, 217, 119, 0.3)",
+        transform: "scale(0.97)",
+        duration: 90,
+        easing: "outCubic",
+      },
     })
     .named("btn-achievements")
     .onClick(onOpenAchievements)
@@ -249,6 +292,13 @@ export function createSettingsModal(
       borderColor: "rgba(120, 200, 255, 0.32)",
       alignItems: "center",
       justifyContent: "center",
+      $hovered: { backgroundColor: "rgba(95, 185, 255, 0.22)", duration: 140, easing: "outCubic" },
+      $pressed: {
+        backgroundColor: "rgba(95, 185, 255, 0.32)",
+        transform: "scale(0.97)",
+        duration: 90,
+        easing: "outCubic",
+      },
     })
     .named("btn-github")
     .onClick(() => openURL("https://github.com/Starlevka/orbit-also-flows"))
@@ -260,24 +310,37 @@ export function createSettingsModal(
     paddingHorizontal: 10,
     paddingVertical: 10,
     borderRadius: 13,
-    backgroundColor: "rgba(255, 255, 255, 0.04)",
+    backgroundColor: "rgba(255, 255, 255, 0.05)",
     borderWidth: 1,
-    borderColor: "rgba(130, 175, 255, 0.16)",
+    borderColor: "rgba(155, 198, 255, 0.2)",
     alignItems: "center",
   })
 
   let scrollRef: UIScrollable | null = null
-  const setAboutExpanded = (open: boolean, animateScroll = true) => {
+  const setAboutExpanded = (open: boolean, animate = true) => {
     aboutExpanded = open
     aboutContent.style({ display: open ? "flex" : "none" })
-    aboutChevron.text = open ? "▴" : "▾"
     aboutToggleBtn.class.active = open
-    if (!animateScroll) return
-    if (open) {
-      setTimeout(() => scrollRef?.scrollToEnd(true), 40)
-      setTimeout(() => scrollRef?.scrollToEnd(true), 150)
+    if (animate) {
+      aboutChevron.animateTo({
+        transform: open ? "rotate(180deg)" : "rotate(0deg)",
+        duration: 180,
+        easing: "outCubic",
+      })
+      if (open) {
+        aboutContent.animateFrom({
+          opacity: 0,
+          transform: "translateY(-8px) scale(0.98)",
+          duration: 210,
+          easing: "outCubic",
+        })
+        setTimeout(() => scrollRef?.scrollToEnd(true), 40)
+        setTimeout(() => scrollRef?.scrollToEnd(true), 160)
+      } else {
+        setTimeout(() => scrollRef?.scrollTo(0, true), 40)
+      }
     } else {
-      setTimeout(() => scrollRef?.scrollTo(0, true), 40)
+      aboutChevron.style({ transform: open ? "rotate(180deg)" : "rotate(0deg)" })
     }
   }
 
@@ -297,14 +360,21 @@ export function createSettingsModal(
       borderRadius: 13,
       backgroundColor: "rgba(255, 255, 255, 0.06)",
       borderWidth: 1,
-      borderColor: "rgba(130, 175, 255, 0.2)",
+      borderColor: "rgba(155, 198, 255, 0.2)",
       alignItems: "center",
       justifyContent: "center",
       $active: {
-        backgroundColor: "rgba(95, 185, 255, 0.14)",
-        borderColor: "rgba(120, 200, 255, 0.4)",
+        backgroundColor: "rgba(95, 185, 255, 0.16)",
+        borderColor: "rgba(135, 208, 255, 0.44)",
+        duration: 180,
+        easing: "outCubic",
       },
-      $pressed: { backgroundColor: "rgba(255, 255, 255, 0.14)" },
+      $pressed: {
+        backgroundColor: "rgba(255, 255, 255, 0.16)",
+        transform: "scale(0.98)",
+        duration: 90,
+        easing: "outCubic",
+      },
     })
     .named("btn-about-toggle")
     .onClick(() => setAboutExpanded(!aboutExpanded, true))
@@ -321,8 +391,17 @@ export function createSettingsModal(
       marginTop: 8,
       borderRadius: 12,
       backgroundColor: "rgba(255, 255, 255, 0.08)",
+      borderWidth: 1,
+      borderColor: "rgba(165, 208, 255, 0.18)",
       alignItems: "center",
       justifyContent: "center",
+      $hovered: { backgroundColor: "rgba(255, 255, 255, 0.14)", duration: 140, easing: "outCubic" },
+      $pressed: {
+        backgroundColor: "rgba(255, 255, 255, 0.22)",
+        transform: "scale(0.97)",
+        duration: 90,
+        easing: "outCubic",
+      },
     })
     .named("btn-close-settings")
     .onClick(() => {
@@ -367,31 +446,29 @@ export function createSettingsModal(
   })
   scrollRef = scrollBody
 
-  const widget = UIWidget(
-    UIColumn(settingsHeading, scrollBody, closeSettingsBtn).style({
-      width: "100%",
-      maxWidth: 344,
-      backgroundColor: "rgba(9, 13, 32, 0.96)",
-      borderWidth: 1,
-      borderColor: GLASS_BORDER,
-      borderRadius: 22,
-      padding: 18,
-      alignItems: "center",
-    }),
-  )
+  const card = UIColumn(settingsHeading, scrollBody, closeSettingsBtn).style({
+    ...glassSurface("card"),
+    width: "100%",
+    maxWidth: 344,
+    borderRadius: 22,
+    padding: 18,
+    alignItems: "center",
+  })
+
+  const widget = UIModal(card)
     .style({
-      display: "none",
       left: 16,
       right: 16,
       alignItems: "center",
       justifyContent: "center",
-      overlayColor: "rgba(2, 4, 14, 0.6)",
+      overlayColor: "rgba(2, 5, 16, 0.6)",
     })
-    .named("settings-modal")
-    .onOverlayTap(() => {
+    .transition(MODAL_TRANSITION)
+    .onDismiss(() => {
       setAboutExpanded(false, false)
       widget.hide()
     })
+    .named("settings-modal")
 
   const syncState = (s: SimState, str: Strings) => {
     settingsHeading.text = str.settingsTitle
@@ -430,5 +507,5 @@ export function createSettingsModal(
     }
   }
 
-  return { widget, scrollBody, syncState }
+  return { widget, card, scrollBody, syncState }
 }

@@ -1,12 +1,18 @@
-// Welcome modal
+// Welcome modal with Liquid Glass styling and smooth transitions
 
 import type { Strings } from "../../core/i18n"
-import { hasSeenWelcome, markWelcomeSeen } from "../../core/progress"
 import type { OrbitalSimulation } from "../../sim/simulation"
-import { GLASS_BORDER, GOLD_ACCENT, type TextFactory } from "../theme"
+import {
+  GLASS_BORDER,
+  GOLD_ACCENT,
+  MODAL_TRANSITION,
+  glassSurface,
+  type TextFactory,
+} from "../theme"
 
 export interface WelcomeModalHandle {
-  widget: UIWidget
+  widget: UIModal
+  card: UIColumn
   syncLang: (str: Strings) => void
 }
 
@@ -52,13 +58,20 @@ export function createWelcomeModal(
       paddingVertical: 12,
       borderRadius: 15,
       backgroundColor: "#6be5ff",
+      boxShadow: "inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 8px 20px rgba(70, 200, 255, 0.28)",
       alignItems: "center",
       justifyContent: "center",
-      $pressed: { backgroundColor: "#9ef0ff" },
+      $hovered: { backgroundColor: "#85ebff", duration: 140, easing: "outCubic" },
+      $pressed: {
+        backgroundColor: "#a2f1ff",
+        transform: "scale(0.97)",
+        duration: 90,
+        easing: "outCubic",
+      },
     })
     .named("btn-start")
     .onClick(() => {
-      markWelcomeSeen()
+      sim.markWelcomed()
       void sim.audio.init()
       closeAllModals()
       sim.loadLevel(sim.maxUnlockedLevelIndex, false)
@@ -81,44 +94,47 @@ export function createWelcomeModal(
       borderColor: GLASS_BORDER,
       alignItems: "center",
       justifyContent: "center",
-      $pressed: { backgroundColor: "rgba(255, 255, 255, 0.18)" },
+      $hovered: { backgroundColor: "rgba(255, 255, 255, 0.14)", duration: 140, easing: "outCubic" },
+      $pressed: {
+        backgroundColor: "rgba(255, 255, 255, 0.22)",
+        transform: "scale(0.97)",
+        duration: 90,
+        easing: "outCubic",
+      },
     })
     .named("btn-start-sandbox")
     .onClick(() => {
-      markWelcomeSeen()
+      sim.markWelcomed()
       void sim.audio.init()
       closeAllModals()
       sim.loadSandboxPreset(0)
       device.vibrate("light")
     })
 
-  const skipWelcome = hasSeenWelcome()
-  const widget = UIWidget(
-    UIColumn(
-      welcomeKicker,
-      welcomeTitle,
-      welcomeBody,
-      UIColumn(startPuzzleBtn, startSandboxBtn).style({ width: "100%", gap: 8 }),
-    ).style({
-      width: "100%",
-      maxWidth: 332,
-      backgroundColor: "rgba(9, 13, 32, 0.94)",
-      borderWidth: 1,
-      borderColor: "rgba(140, 195, 255, 0.34)",
-      borderRadius: 24,
-      padding: 20,
-      alignItems: "center",
-      boxShadow: "0 18px 48px rgba(0, 0, 0, 0.65)",
-    }),
-  )
+  const card = UIColumn(
+    welcomeKicker,
+    welcomeTitle,
+    welcomeBody,
+    UIColumn(startPuzzleBtn, startSandboxBtn).style({ width: "100%", gap: 8 }),
+  ).style({
+    ...glassSurface("card"),
+    width: "100%",
+    maxWidth: 332,
+    borderRadius: 24,
+    padding: 20,
+    alignItems: "center",
+  })
+
+  const widget = UIModal(card)
     .style({
-      display: skipWelcome ? "none" : "flex",
       left: 20,
       right: 20,
       alignItems: "center",
       justifyContent: "center",
-      overlayColor: "rgba(3, 5, 16, 0.35)",
+      overlayColor: "rgba(3, 6, 20, 0.42)",
     })
+    .transition(MODAL_TRANSITION)
+    .dismissible(false)
     .named("welcome-card")
 
   const syncLang = (str: Strings) => {
@@ -128,5 +144,5 @@ export function createWelcomeModal(
     startSandboxLbl.text = str.openSandbox
   }
 
-  return { widget, syncLang }
+  return { widget, card, syncLang }
 }

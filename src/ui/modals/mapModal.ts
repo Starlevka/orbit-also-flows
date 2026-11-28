@@ -1,18 +1,20 @@
-// 7x7 Orbit Map (sequential unlock) and 5-pointed secret star
+// 7x7 Orbit Map (sequential unlock) and 5-pointed secret star with Liquid Glass
 
 import { DICT, type Strings } from "../../core/i18n"
 import type { OrbitalSimulation, SimState } from "../../sim/simulation"
 import {
   ACCENT_ACTIVE,
-  GLASS_BORDER,
   GOLD_ACCENT,
+  MODAL_TRANSITION,
   VIOLET_SECRET,
+  glassSurface,
   makeStarSvg,
   type TextFactory,
 } from "../theme"
 
 export interface MapModalHandle {
-  widget: UIWidget
+  widget: UIModal
+  card: UIColumn
   scrollBody: UIScrollable
   render: (s: SimState) => void
   syncLang: (str: Strings) => void
@@ -57,22 +59,31 @@ export function createMapModal(
           borderRadius: 9,
           backgroundColor: "rgba(255, 255, 255, 0.06)",
           borderWidth: 1,
-          borderColor: "rgba(130, 175, 255, 0.16)",
+          borderColor: "rgba(155, 198, 255, 0.16)",
           alignItems: "center",
           justifyContent: "center",
           $active: {
             backgroundColor: ACCENT_ACTIVE,
-            borderColor: "rgba(170, 220, 255, 0.8)",
+            borderColor: "rgba(185, 228, 255, 0.85)",
+            duration: 180,
+            easing: "outCubic",
           },
           $done: {
             backgroundColor: "rgba(255, 217, 119, 0.16)",
             borderColor: "rgba(255, 217, 119, 0.48)",
+            duration: 180,
+            easing: "outCubic",
           },
           $locked: {
             backgroundColor: "rgba(255, 255, 255, 0.025)",
             borderColor: "rgba(130, 175, 255, 0.07)",
           },
-          $pressed: { backgroundColor: "rgba(95, 160, 255, 0.4)" },
+          $pressed: {
+            backgroundColor: "rgba(95, 160, 255, 0.44)",
+            transform: "scale(0.92)",
+            duration: 85,
+            easing: "outCubic",
+          },
         })
         .named(`level-${num}`)
         .onClick(() => {
@@ -137,10 +148,19 @@ export function createMapModal(
         $unlocked: {
           backgroundColor: VIOLET_SECRET,
           borderColor: "rgba(210, 165, 255, 0.85)",
+          duration: 200,
+          easing: "outCubic",
         },
         $done: {
           backgroundColor: "rgba(255, 217, 119, 0.28)",
           borderColor: GOLD_ACCENT,
+          duration: 200,
+          easing: "outCubic",
+        },
+        $pressed: {
+          transform: "scale(0.9)",
+          duration: 85,
+          easing: "outCubic",
         },
       })
       .named(`secret-${si + 1}`)
@@ -183,6 +203,12 @@ export function createMapModal(
         backgroundColor: "rgba(255, 255, 255, 0.04)",
         borderColor: "rgba(130, 175, 255, 0.14)",
       },
+      $pressed: {
+        backgroundColor: "rgba(255, 217, 119, 0.28)",
+        transform: "scale(0.97)",
+        duration: 90,
+        easing: "outCubic",
+      },
     })
     .named("btn-endless")
     .onClick(() => {
@@ -201,8 +227,17 @@ export function createMapModal(
       marginTop: 6,
       borderRadius: 12,
       backgroundColor: "rgba(255, 255, 255, 0.08)",
+      borderWidth: 1,
+      borderColor: "rgba(165, 208, 255, 0.18)",
       alignItems: "center",
       justifyContent: "center",
+      $hovered: { backgroundColor: "rgba(255, 255, 255, 0.14)", duration: 140, easing: "outCubic" },
+      $pressed: {
+        backgroundColor: "rgba(255, 255, 255, 0.22)",
+        transform: "scale(0.97)",
+        duration: 90,
+        easing: "outCubic",
+      },
     })
     .named("btn-close-levels")
     .onClick(() => widget.hide())
@@ -220,36 +255,33 @@ export function createMapModal(
     showScrollbar: true,
   })
 
-  const widget = UIWidget(
-    UIColumn(
-      UIRow(mapTitleText, UISpacer(), totalStarsHeader).style({
-        width: "100%",
-        alignItems: "center",
-        marginBottom: 8,
-      }),
-      scrollBody,
-      closeLevelsBtn,
-    ).style({
+  const card = UIColumn(
+    UIRow(mapTitleText, UISpacer(), totalStarsHeader).style({
       width: "100%",
-      maxWidth: 356,
-      backgroundColor: "rgba(9, 13, 32, 0.96)",
-      borderWidth: 1,
-      borderColor: GLASS_BORDER,
-      borderRadius: 22,
-      padding: 15,
       alignItems: "center",
+      marginBottom: 8,
     }),
-  )
+    scrollBody,
+    closeLevelsBtn,
+  ).style({
+    ...glassSurface("card"),
+    width: "100%",
+    maxWidth: 356,
+    borderRadius: 22,
+    padding: 15,
+    alignItems: "center",
+  })
+
+  const widget = UIModal(card)
     .style({
-      display: "none",
       left: 14,
       right: 14,
       alignItems: "center",
       justifyContent: "center",
-      overlayColor: "rgba(2, 4, 14, 0.62)",
+      overlayColor: "rgba(2, 5, 16, 0.62)",
     })
+    .transition(MODAL_TRANSITION)
     .named("levels-modal")
-    .onOverlayTap(() => widget.hide())
 
   const render = (s: SimState) => {
     totalStarsHeader.text = `★ ${s.totalStarsEarned} / ${s.maxStarsTotal}`
@@ -301,5 +333,5 @@ export function createMapModal(
     closeLevelsLbl.text = str.close
   }
 
-  return { widget, scrollBody, render, syncLang }
+  return { widget, card, scrollBody, render, syncLang }
 }
