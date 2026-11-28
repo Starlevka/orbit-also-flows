@@ -407,6 +407,7 @@ export class OrbitalSimulation {
       replayingMelody: this.replayingMelody,
       victoryVisible: this.victoryVisible,
       campaignFinale: this.campaignFinale,
+      volume: this.audio.volume,
       muted: this.audio.muted,
       gyroEnabled: this.gyroEnabled,
       gyroAvailable: device.motion.available,
@@ -764,6 +765,15 @@ export class OrbitalSimulation {
     } else {
       this.loadSandboxPreset(this.presetIndex)
     }
+  }
+
+  setVolume(value: number, previewTone = false): void {
+    void this.audio.init()
+    this.audio.setVolume(value)
+    if (previewTone && value > 0.02) {
+      this.audio.playBell(4, [0, 0, 0], 0.36)
+    }
+    this.emitState()
   }
 
   toggleMute(): void {

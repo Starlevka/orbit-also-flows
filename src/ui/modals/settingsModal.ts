@@ -24,17 +24,79 @@ export function createSettingsModal(
   })
 
   const soundRowLabel = mkText("Звук", { color: "#d8e6ff", fontSize: 14, fontWeight: "600" })
-  const soundToggleLbl = mkText("Вкл", { color: "#ffffff", fontSize: 13, fontWeight: "700" })
-  const soundToggleBtn = UIButton(soundToggleLbl)
+  const soundValueLbl = mkText("85%", {
+    color: "#9ce2ff",
+    fontSize: 13,
+    fontWeight: "700",
+  })
+
+  const sliderFill = UIBox().style({
+    position: "absolute",
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: "85%",
+    borderRadius: 4,
+    backgroundColor: ACCENT_ACTIVE,
+    pointerEvents: "none",
+  })
+  const sliderThumb = UIBox().style({
+    position: "absolute",
+    top: -6,
+    left: "85%",
+    marginLeft: -9,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: "#ffffff",
+    borderWidth: 2,
+    borderColor: ACCENT_ACTIVE,
+    boxShadow: "0 2px 8px rgba(0, 0, 0, 0.45)",
+    pointerEvents: "none",
+  })
+  const sliderTrack = UIBox(sliderFill, sliderThumb).style({
+    width: "100%",
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: "rgba(255, 255, 255, 0.14)",
+    pointerEvents: "none",
+  })
+
+  const applyVolumeFromClientX = (clientX: number, previewTone = false) => {
+    const rect = sliderHitArea.getBoundingClientRect()
+    if (!rect || rect.width <= 0) return
+    const pad = 9
+    const usable = Math.max(1, rect.width - pad * 2)
+    const raw = (clientX - rect.left - pad) / usable
+    const clamped = Math.max(0, Math.min(1, raw))
+    const snapped = clamped < 0.03 ? 0 : clamped > 0.97 ? 1 : Math.round(clamped * 20) / 20
+    sim.setVolume(snapped, previewTone)
+  }
+
+  const sliderHitArea = UIButton(
+    UIBox(sliderTrack).style({
+      width: "100%",
+      height: 32,
+      paddingHorizontal: 9,
+      justifyContent: "center",
+      pointerEvents: "none",
+    }),
+  )
     .style({
-      paddingHorizontal: 16,
-      paddingVertical: 7,
-      borderRadius: 12,
-      backgroundColor: "rgba(255, 255, 255, 0.1)",
-      $active: { backgroundColor: ACCENT_ACTIVE },
+      width: "100%",
+      height: 32,
+      backgroundColor: "transparent",
+      justifyContent: "center",
     })
-    .named("settings-sound")
-    .onClick(() => sim.toggleMute())
+    .named("settings-volume")
+    .onTouchStart((ev) => {
+      applyVolumeFromClientX(ev.clientX, false)
+      ev.track({
+        claim: "pan-x",
+        onMove: (pos) => applyVolumeFromClientX(pos.clientX, false),
+        onEnd: (pos) => applyVolumeFromClientX(pos.clientX, true),
+      })
+    })
 
   const speedRowLabel = mkText("Скорость", {
     color: "#d8e6ff",
@@ -242,9 +304,15 @@ export function createSettingsModal(
 
   const scrollBody = UIScrollable(
     UIColumn(
-      UIRow(soundRowLabel, UISpacer(), soundToggleBtn).style({
+      UIColumn(
+        UIRow(soundRowLabel, UISpacer(), soundValueLbl).style({
+          width: "100%",
+          alignItems: "center",
+          marginBottom: 4,
+        }),
+        sliderHitArea,
+      ).style({
         width: "100%",
-        alignItems: "center",
         marginBottom: 10,
       }),
       UIColumn(
@@ -296,8 +364,14 @@ export function createSettingsModal(
   const syncState = (s: SimState, str: Strings) => {
     settingsHeading.text = str.settingsTitle
     soundRowLabel.text = str.soundLabel
-    soundToggleLbl.text = s.muted ? str.soundOff : str.soundOn
-    soundToggleBtn.class.active = !s.muted
+    const pct = Math.round(s.volume * 100)
+    soundValueLbl.text = `${pct}%`
+    soundValueLbl.style({ color: pct === 0 ? "#6b7ea8" : "#9ce2ff" })
+    sliderFill.style({ width: `${pct}%` })
+    sliderThumb.style({
+      left: `${pct}%`,
+      borderColor: pct === 0 ? "#5a6b90" : ACCENT_ACTIVE,
+    })
     speedRowLabel.text = str.speedLabel
     speedLbls.slow.text = str.speedSlow
     speedLbls.normal.text = str.speedNormal

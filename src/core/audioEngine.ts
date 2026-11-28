@@ -2,6 +2,8 @@
 
 import { COSMIC_SCALES, scaleNoteName, scalePitch, type CosmicScale } from "./scales"
 
+const STORAGE_VOLUME = "orbit_flows_vol_v1"
+
 export class AudioEngine {
   private bell: Sound | null = null
   private harp: Sound | null = null
@@ -12,6 +14,7 @@ export class AudioEngine {
   private padVoice: Voice | null = null
   private victoryVoice: Voice | null = null
 
+  private _volume = 0.85
   private _muted = false
   private _ready = false
   private _loading: Promise<void> | null = null
@@ -21,8 +24,27 @@ export class AudioEngine {
   private lastLaunchAt = 0
   private scaleIndex = 0
 
+  constructor() {
+    try {
+      const saved = localStorage.getItem(STORAGE_VOLUME)
+      if (saved !== null) {
+        const v = Number(saved)
+        if (Number.isFinite(v)) {
+          this._volume = Math.max(0, Math.min(1, v))
+          this._muted = this._volume <= 0.005
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  get volume(): number {
+    return this._volume
+  }
+
   get muted(): boolean {
-    return this._muted
+    return this._muted || this._volume <= 0.005
   }
 
   get scale(): CosmicScale {
@@ -45,12 +67,35 @@ export class AudioEngine {
     return this.setScale(this.scaleIndex + 1)
   }
 
+  setVolume(value: number): void {
+    const clamped = Math.max(0, Math.min(1, Math.round(value * 100) / 100))
+    this._volume = clamped
+    this._muted = clamped <= 0.005
+    try {
+      localStorage.setItem(STORAGE_VOLUME, String(clamped))
+    } catch {
+      // ignore
+    }
+    this.applyBusLevels()
+  }
+
   setMuted(muted: boolean): void {
     this._muted = muted
-    if (audio.supported) {
-      audio.bus("sfx").muted = muted
-      audio.bus("music").muted = muted
+    if (!muted && this._volume <= 0.005) {
+      this._volume = 0.85
     }
+    this.applyBusLevels()
+  }
+
+  private applyBusLevels(): void {
+    if (!audio.supported) return
+    const isSilent = this._muted || this._volume <= 0.005
+    const sfx = audio.bus("sfx")
+    const music = audio.bus("music")
+    sfx.muted = isSilent
+    music.muted = isSilent
+    sfx.volume = 0.9 * this._volume
+    music.volume = 0.22 * this._volume
   }
 
   toggleMute(): boolean {
@@ -113,7 +158,7 @@ export class AudioEngine {
       this.pad = pad
       this._ready = true
 
-      this.setMuted(this._muted)
+      this.applyBusLevels()
       this.ensurePadRunning()
     } catch (e) {
       console.warn("Audio load skipped:", e)

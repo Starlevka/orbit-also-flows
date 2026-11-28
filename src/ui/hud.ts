@@ -520,7 +520,7 @@ export function createHud(sim: OrbitalSimulation): UIWidget[] {
   let lastTool = ""
   let lastSpeed = ""
   let lastGyro: boolean | null = null
-  let lastMuted: boolean | null = null
+  let lastVolume = -1
   let lastWells = -1
   let lastReps = -1
   let lastAchCount = -1
@@ -554,12 +554,12 @@ export function createHud(sim: OrbitalSimulation): UIWidget[] {
 
     if (
       langChanged ||
-      lastMuted !== s.muted ||
+      lastVolume !== s.volume ||
       lastSpeed !== s.speedMode ||
       lastAchCount !== s.unlockedAchievements.length ||
       settingsModal.widget.isShown
     ) {
-      lastMuted = s.muted
+      lastVolume = s.volume
       lastAchCount = s.unlockedAchievements.length
       settingsModal.syncState(s, str)
     }

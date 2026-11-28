@@ -54,6 +54,7 @@ export interface SimState {
   replayingMelody: boolean
   victoryVisible: boolean
   campaignFinale: boolean
+  volume: number
   muted: boolean
   gyroEnabled: boolean
   gyroAvailable: boolean

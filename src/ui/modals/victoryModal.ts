@@ -31,9 +31,9 @@ export function createVictoryModal(
   })
 
   const vStarNodes: UIText[] = [
-    mkText("★", { color: GOLD_ACCENT, fontSize: 44, fontWeight: "700" }),
-    mkText("★", { color: GOLD_ACCENT, fontSize: 52, fontWeight: "700", marginTop: -8 }),
-    mkText("★", { color: STAR_UNEARNED, fontSize: 44, fontWeight: "700" }),
+    mkText("★", { color: GOLD_ACCENT, fontSize: 48, fontWeight: "700" }),
+    mkText("★", { color: GOLD_ACCENT, fontSize: 48, fontWeight: "700" }),
+    mkText("★", { color: STAR_UNEARNED, fontSize: 48, fontWeight: "700" }),
   ]
   const victoryStarsRow = UIRow(...vStarNodes).style({
     gap: 12,
